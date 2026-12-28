@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { X, Pause, Play, Minus, Plus } from 'lucide-react';
-import { BY_ID, matchByName, detail, kindOfEx } from '../shared/library.js';
+import { BY_ID, fitName, matchByName, detail, kindOfEx } from '../shared/library.js';
 import { DAYS } from '../shared/planner.js';
 import { Face } from './clay.jsx';
 export const cx = (...a) => a.filter(Boolean).join(' ');
@@ -85,7 +85,7 @@ export function Cues({ ex, open }) {
   );
 }
 export const PlanDays = ({ plan }) => (
-  <div className="divide-y divide-edge">{DAYS.map((d) => { const day = plan.days[d]; return (
+  <div className="divide-y divide-edge">{DAYS.map((d) => { const day = fitName(plan.days[d]); return (
     <div key={d} className="flex gap-3 py-2.5"><span className={cx('w-9 shrink-0 text-[15px] font-semibold', day.rest ? 'text-dusk-600' : 'text-glow-300')}>{d}</span>
       <div className="min-w-0">{day.rest ? <p className="text-[15px] text-dusk-500">Rest</p> : <><p className="text-[15px] font-medium text-dusk-100">{day.title}</p><p className="text-[13px] leading-relaxed text-dusk-400">{day.ex.map((e) => `${e.name} ${detail(e)}`).join(', ')}</p></>}</div></div>); })}</div>
 );

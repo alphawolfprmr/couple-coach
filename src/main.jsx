@@ -4,9 +4,10 @@ import { WifiOff } from 'lucide-react';
 import './app.css';
 import { Btn, CoachMark, Dots, Sheet, cx } from './ui.jsx';
 import { DEMO, api, boot, flush, local, pending, refresh, set, toast, today, useStore } from './store.js';
-import Onboarding from './onboarding.jsx'; import Today from './today.jsx'; import Week, { AddSheet, DaySheet } from './week.jsx'; import Coach, { CheckIn, loadPlan } from './coach.jsx'; import Player from './player.jsx'; import Food from './food.jsx'; import Progress, { Weigh } from './progress.jsx'; import { ExSheet } from './exercise.jsx'; import { Steps, WatchSheet } from './movement.jsx'; import { Hurt } from './hurt.jsx'; import { Icon } from './clay.jsx'; import { MedalShow, checkMedals } from './medals.jsx'; import { keepSafe } from './protect.js'; import { GamePlan } from './prompts.jsx'; import { SoundSheet } from './soundsheet.jsx';
+import Onboarding from './onboarding.jsx'; import Today from './today.jsx'; import Week, { AddSheet, DaySheet } from './week.jsx'; import Coach, { CheckIn, loadPlan } from './coach.jsx'; import Player from './player.jsx'; import Food from './food.jsx'; import Progress, { Weigh } from './progress.jsx'; import { ExSheet } from './exercise.jsx'; import { Steps } from './movement.jsx'; import { Hurt } from './hurt.jsx'; import { Icon } from './clay.jsx'; import { MedalShow, checkMedals } from './medals.jsx'; import { keepSafe } from './protect.js'; import { GamePlan } from './prompts.jsx'; import { SoundSheet } from './soundsheet.jsx';
 import { Hello } from './hello.jsx'; import { Sources } from './why.jsx'; import { Weeks } from './month.jsx'; import { buildWeeks } from '../shared/block.js';
-import Settings, { About, Apps, Help, Phones, Privacy, Confirm, Device, Install, Invite, Memory, Sync, Targets, installed } from './settings.jsx';
+import { Apps, GarminSheet, MfpSheet, ShortcutSheet, WatchSheet } from './connect.jsx';
+import Settings, { About, Help, Phones, Privacy, Confirm, Device, Install, Invite, Memory, Targets, installed } from './settings.jsx';
 import { buildPlan } from '../shared/planner.js';
 
 const TABS = [['today', 'Today', 'home'], ['week', 'Workouts', 'moves'], ['coach', 'Coach'], ['progress', 'Progress', 'bars'], ['settings', 'Settings', 'gear']];
@@ -21,7 +22,7 @@ function Rebuild({ close }) {
   return <Sheet title={plan ? 'Your updated plan' : 'Saved. Rebuild your plan too?'} onClose={close} foot={<div className="flex gap-2.5"><Btn onClick={close}>Keep my current plan</Btn><Btn kind="main" className="flex-1" busy={busy} onClick={plan ? () => loadPlan(plan) : go}>{plan ? 'Load it' : 'Rebuild it'}</Btn></div>}>{plan ? <><p className="pb-2 text-[16px] text-dusk-300">{plan.why}</p><Weeks preview plan={{ ...plan, startedOn: today(), weeks: buildWeeks(plan.days, data.me) }} /></> : <p className="pb-3 pt-1 text-[16px] text-dusk-300">Those changes affect your workouts. I can fit a new plan around them, and you’ll see it before anything changes.</p>}</Sheet>;
 }
 function Sheets() {
-  const sh = useStore((s) => s.sheet); if (!sh) return null; const close = () => set({ sheet: null }); const M = { food: Food, ex: ExSheet, weigh: Weigh, steps: Steps, hurt: Hurt, hello: Hello, sound: SoundSheet, gameplan: GamePlan, sources: Sources, watch: WatchSheet, checkin: CheckIn, add: AddSheet, day: DaySheet, about: About, privacy: Privacy, apps: Apps, phones: Phones, help: Help, targets: Targets, memory: Memory, invite: Invite, install: Install, device: Device, sync: Sync, rebuild: Rebuild }[sh.kind];
+  const sh = useStore((s) => s.sheet); if (!sh) return null; const close = () => set({ sheet: null }); const M = { food: Food, ex: ExSheet, weigh: Weigh, steps: Steps, hurt: Hurt, hello: Hello, sound: SoundSheet, gameplan: GamePlan, sources: Sources, watch: WatchSheet, garmin: GarminSheet, shortcut: ShortcutSheet, checkin: CheckIn, add: AddSheet, day: DaySheet, about: About, privacy: Privacy, apps: Apps, phones: Phones, help: Help, targets: Targets, memory: Memory, invite: Invite, install: Install, device: Device, sync: MfpSheet, rebuild: Rebuild }[sh.kind];
   if (sh.kind === 'install' && sh.first && (installed() || DEMO)) return null;
   return M ? <M key={sh.kind} {...sh} close={close} /> : <Confirm kind={sh.kind} close={close} />;
 }
@@ -34,7 +35,7 @@ function App() {
   const Tab = { today: Today, week: Week, coach: Coach, progress: Progress, settings: Settings }[s.tab];
   return <>
     {s.phase === 'loading' && <div className="grid min-h-dvh place-items-center text-dusk-500"><Dots /></div>}
-    {s.phase === 'offline' && <div className="mx-auto grid min-h-dvh max-w-[480px] content-center gap-4 px-6 text-center"><WifiOff size={30} className="mx-auto text-dusk-500" /><h1 className="text-2xl font-bold">Can’t reach your coach</h1><p className="text-[16px] text-dusk-400">Check your connection and try again. The first setup needs to be online.</p><Btn kind="main" onClick={() => { set({ phase: 'loading' }); boot(); }}>Try again</Btn></div>}
+    {s.phase === 'offline' && <div className="mx-auto grid min-h-dvh max-w-[480px] content-center gap-4 px-6 text-center"><WifiOff size={30} className="mx-auto text-dusk-500" /><h1 className="text-2xl font-bold">Can’t reach Coach</h1><p className="text-[16px] text-dusk-400">Check your connection and try again. The first setup needs to be online.</p><Btn kind="main" onClick={() => { set({ phase: 'loading' }); boot(); }}>Try again</Btn></div>}
     {s.phase === 'signin' && <SignIn />}
     {s.phase === 'onboard' && <Onboarding />}
     {s.phase === 'app' && s.data && <div className="mx-auto min-h-dvh max-w-[480px] bg-ink pt-[env(safe-area-inset-top)]">

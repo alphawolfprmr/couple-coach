@@ -3,8 +3,9 @@ import { ask, keyWorks, systemFor, SCHEMAS, CoachError } from './gemini.js';
 import { MEDALS } from '../shared/medals.js';
 import { careNote, nothing } from '../shared/limits.js';
 import { cleanPlan, cleanDay, planFromModel, shapeTargets, suggestTargets, targetBlock, remaining, foodTotals, addDays, weekStart, iso } from '../shared/planner.js';
-import { avoidGroups, uid } from '../shared/library.js';
-import { readHealth } from '../shared/health.js';
+import { fitName, avoidGroups, uid } from '../shared/library.js';
+import { libOf, isHC, readFoodRecords, readHealth } from '../shared/health.js';
+import { pull } from './garmin.js';
 import { listen, readDays } from '../shared/listen.js';
 import { settleAim, aimText } from '../shared/goal.js';
 import { daysFor, weekIndex, withWeeks } from '../shared/block.js';
@@ -54,7 +55,7 @@ export function createHandler({ store, env = {}, json = respond }) {
     if (!p.onboarded) return { name: p.name || 'Your partner', settingUp: true, sharing: false };
     if (!p.sharing) return { name: p.name, sharing: false };
     const [plan, food, logs, over] = await Promise.all([store.get('plan:' + p.id), store.get(`food:${p.id}:${today}`), store.list(`log:${p.id}:`, addDays(today, -30)), store.list(`over:${p.id}:`, weekStart(today))]);
-    const strip = (d) => ({ title: d.title, rest: d.rest, ex: d.ex.map(({ note, was, ...e }) => e) });
+    const strip = (d) => ({ title: fitName(d).title, rest: d.rest, ex: d.ex.map(({ note, was, ...e }) => e) });
     return {
       name: p.name, sharing: true, targets: p.targets || null, food: foodTotals(food),
       plan: plan && { days: Object.fromEntries(Object.entries(daysFor(plan, today)).map(([k, d]) => [k, strip(d)])) },
@@ -66,11 +67,11 @@ export function createHandler({ store, env = {}, json = respond }) {
     const from = addDays(today, -400);
     const [plan, logs, over, foods, favs, note, partner, reacts, weights, moves, seen] = await Promise.all([
       store.get('plan:' + me.id), store.list(`log:${me.id}:`, from), store.list(`over:${me.id}:`, weekStart(today)), store.list(`food:${me.id}:`, addDays(today, -400)),
-      store.get('favs:' + me.id), store.get(`note:${me.id}`), partnerView(me, today), store.get('react:' + me.id), store.list(`weight:${me.id}:`, from), store.list(`move:${me.id}:`, from), store.get('seen:' + me.id)]);
+      store.get('favs:' + me.id), store.get(`note:${me.id}`), partnerView(me, today), store.get('react:' + me.id), store.list(`weight:${me.id}:`, from), store.list(`move:${me.id}:`, from), store.get('seen:' + me.id)]); const gar = await store.get('garmin:' + me.id);
     const food = foods.find((x) => x.k === today)?.v;
     if (seen?.opened !== today) await store.put('seen:' + me.id, { ...seen, opened: today }); const { syncKey, ...mine } = me;
     const obj = (l) => Object.fromEntries(l.map(({ k, v }) => [k, v]));
-    return { me: { ...mine, hasSync: !!syncKey }, plan: withWeeks(plan, me), logs: obj(logs), over: obj(over), food: { [today]: food || { entries: [], base: null } }, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)]).filter(([, t]) => t.cal || t.p)), move: obj(moves), seen: seen?.at || null, weights: Object.fromEntries(weights.map(({ k, v }) => [k, v.lb])), favs: favs || [], note: note?.date === today ? note.text : null, partner, reacts: reacts || [], coach: await coachStatus() };
+    return { me: { ...mine, hasSync: !!syncKey || !!gar, hasPhone: !!syncKey }, garmin: gar ? { at: gar.at || null, err: gar.err || null } : null, plan: withWeeks(plan, me), logs: obj(logs), over: obj(over), food: { [today]: food || { entries: [], base: null } }, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)]).filter(([, t]) => t.cal || t.p)), move: obj(moves), seen: seen?.at || null, weights: Object.fromEntries(weights.map(({ k, v }) => [k, v.lb])), favs: favs || [], note: note?.date === today ? note.text : null, partner, reacts: reacts || [], coach: await coachStatus() };
   }
   async function coachStatus(fresh) {
     if (!env.GEMINI_API_KEY) return 'nokey';
@@ -118,8 +119,8 @@ export function createHandler({ store, env = {}, json = respond }) {
     },
   };
   async function wipe(me) {
-    for (const p of ['plan', 'favs', 'chat', 'mem', 'react', 'note', 'seen', 'push', 'nudged']) await store.del(`${p}:${me.id}`);
-    for (const p of ['log', 'food', 'over', 'weight', 'move']) for (const { k } of await store.list(`${p}:${me.id}:`)) await store.del(`${p}:${me.id}:${k}`);
+    for (const p of ['plan', 'favs', 'chat', 'mem', 'react', 'note', 'seen', 'push', 'nudged', 'garmin']) await store.del(`${p}:${me.id}`);
+    for (const p of ['log', 'food', 'over', 'weight', 'move', 'hc']) for (const { k } of await store.list(`${p}:${me.id}:`)) await store.del(`${p}:${me.id}:${k}`);
     if (me.syncKey) await store.del('sync:' + me.syncKey);
   }
 
@@ -190,6 +191,7 @@ export function createHandler({ store, env = {}, json = respond }) {
       while (past.length && past[0].role !== 'user') past.shift();
       const r = await askCoach('chat', ctx, [...past, ...says(text || 'What do you think of this?', b.image)]);
       const msg = { id: uid(), role: 'coach', text: txt(r.reply, 4000), at: Date.now() };
+      const say = (r.replies || []).map((x) => txt(x, 60)).filter(Boolean).slice(0, 3); if (say.length) msg.replies = say;
       if (r.plan) msg.plan = planFromModel(r.plan, me) || undefined;
       if (r.targets && !targetBlock(me)) msg.targets = shapeTargets(r.targets);
       if (r.meal && !targetBlock(me)) msg.meal = { ...meal(r.meal), ingredients: (r.meal.ingredients || []).slice(0, 20).map((x) => txt(x, 100)), steps: (r.meal.steps || []).slice(0, 12).map((x) => txt(x, 300)) };
@@ -205,6 +207,31 @@ export function createHandler({ store, env = {}, json = respond }) {
     },
   };
 
+  // The same run can arrive from Garmin and from Apple Health. Same kind and about the same length on one day counts once.
+  const joinWorkouts = (old = [], add) => { const out = [...old]; for (const w of add) { const i = out.findIndex((x) => x.id === w.id); if (i >= 0) out[i] = w; else if (!out.some((x) => (/^g\d/.test(x.id) !== /^g\d/.test(w.id)) && (libOf(x.name) || x.name) === (libOf(w.name) || w.name) && Math.abs(x.mins - w.mins) <= Math.max(3, w.mins * 0.1))) out.push(w); } return out.slice(-12); };
+  // Every watch and food app ends up here, in the same shape.
+  async function takeIn(uid_, u, got, local, from) {
+        const src = from || 'Apple Health'; const have = []; const back = addDays(local, -40), ahead = addDays(local, 1);
+        for (const [d, v] of Object.entries(got.days).filter(([d]) => d >= back && d <= ahead).slice(-41)) {
+          const w = got.workouts.filter((x) => x.date === d).map(({ date, ...x }) => x);
+          if (v.steps || v.active || v.exercise || v.dist || w.length) { // daily totals only ever climb, so a partial update can't undo a fuller one
+            const k = `move:${uid_}:${d}`; const o = (await store.get(k)) || {}; const top = (key, hi) => Math.max(o.typed && key === 'steps' ? 0 : o[key] || 0, Math.min(hi, Math.round((v[key] || 0) * (key === 'dist' ? 10 : 1)) / (key === 'dist' ? 10 : 1)));
+            await store.put(k, { steps: v.steps ? top('steps', 99999) : o.steps || 0, active: top('active', 9999), exercise: top('exercise', 1440), dist: top('dist', 200), workouts: joinWorkouts(o.workouts, w), at: Date.now() }); have.push('move'); }
+          if (v.weight >= 50 && v.weight < 900 && !(await store.get(`weight:${uid_}:${d}`))) { await store.put(`weight:${uid_}:${d}`, { lb: Math.round(v.weight * 10) / 10 }); have.push('weight'); }
+          if (v.cal || v.p || v.c || v.f) { const k = `food:${uid_}:${d}`; const old = (await store.get(k)) || { entries: [], base: null }; const base = { ...(old.base || { cal: 0, p: 0, c: 0, f: 0 }) }; for (const key of ['cal', 'p', 'c', 'f']) if (v[key]) base[key] = num(v[key], 20000); await store.put(k, { ...old, base: { ...base, src, at: Date.now() } }); have.push('food'); }
+        }
+        for (const x of got.workouts.filter((x) => !got.days[x.date] && x.date >= back && x.date <= ahead)) { const k = `move:${uid_}:${x.date}`; const o = (await store.get(k)) || {}; const { date, ...w } = x; await store.put(k, { ...o, workouts: joinWorkouts(o.workouts, [w]), at: Date.now() }); have.push('move'); }
+        await store.put('seen:' + uid_, { ...(await store.get('seen:' + uid_)), at: Date.now() }); return [...new Set(have)];
+  }
+  async function takeFood(id, u, sent, local) { // Android sends food one item at a time
+    const { items, gone } = readFoodRecords(sent, u.tz); const lo = addDays(local, -40), hi = addDays(local, 1); const by = {}; const load = async (d) => (by[d] ||= (await store.get(`hc:${id}:${d}`)) || {});
+    if (gone.length) for (const { k, v } of await store.list(`hc:${id}:`, lo)) if (gone.some((x) => x in v)) { by[k] = v; gone.forEach((x) => delete v[x]); }
+    for (const x of items) if (x.date >= lo && x.date <= hi) (await load(x.date))[x.id] = x.v;
+    for (const [d, v] of Object.entries(by)) { await store.put(`hc:${id}:${d}`, Object.fromEntries(Object.entries(v).slice(-80))); const k = `food:${id}:${d}`; const old = (await store.get(k)) || { entries: [], base: null }; const sum = { cal: 0, p: 0, c: 0, f: 0 }; for (const x of Object.values(v)) for (const m in sum) sum[m] += x[m] || 0; await store.put(k, { ...old, base: Object.keys(v).length ? { ...sum, src: 'MyFitnessPal', at: Date.now() } : old.base?.src === 'MyFitnessPal' ? null : old.base }); }
+    await store.put('seen:' + id, { ...(await store.get('seen:' + id)), at: Date.now() }); return Object.keys(by).length ? ['food'] : [];
+  }
+  const localDay = (u, at = new Date()) => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: u.tz || 'America/New_York' }).format(at); } catch { return iso(at); } };
+  async function garmin(u, days, at) { const local = localDay(u, at); const r = await pull(store, env, u.id, local, days); if (r?.got) await takeIn(u.id, u, r.got, local, 'Garmin'); return r; }
   // ---- the coach speaks first ----
   async function pushTo(id, msg) { const list = (await store.get('push:' + id)) || []; const keep_ = []; let n = 0; for (const s of list) { let ok = true; try { ok = await send(store, env, s, msg); if (ok) n++; } catch (e) { console.warn('push failed', String(e).slice(0, 200)); } if (ok) keep_.push(s); } if (keep_.length !== list.length) await store.put('push:' + id, keep_); return n; }
   async function tick(at = new Date()) { // runs every hour
@@ -212,6 +239,7 @@ export function createHandler({ store, env = {}, json = respond }) {
       const me = await store.get('user:' + id); if (!me?.nudge?.on) continue; const now = localNow(me.tz, at); if (now.hour !== me.nudge.hour || !((await store.get('push:' + id)) || []).length) continue; const obj = (l) => Object.fromEntries(l.map(({ k, v }) => [k, v]));
       const [plan, logs, over, seen, sent] = await Promise.all([store.get('plan:' + id), store.list(`log:${id}:`, addDays(now.date, -90)), store.list(`over:${id}:`, addDays(now.date, -1)), store.get('seen:' + id), store.get('nudged:' + id)]);
       const m = nudge({ me, plan: withWeeks(plan, me), logs: obj(logs), over: obj(over), opened: seen?.opened, sent: sent || [] }, now.date); if (!m) continue; if (await pushTo(id, { title: m.title, body: m.body, go: m.go })) { await store.put('nudged:' + id, [...(sent || []), { date: now.date, kind: m.kind }].slice(-30)); out.push({ id, ...m }); } }
+    for (const id of h?.users || []) try { const u = await store.get('user:' + id); if (u) await garmin(u, 3, at); } catch (e) { console.warn('garmin', String(e.message || e).slice(0, 120)); }
     return out;
   }
   // ---- routes ----
@@ -225,18 +253,9 @@ export function createHandler({ store, env = {}, json = respond }) {
         const link = key && (await store.get('sync:' + (await S.idOf(key))));
         if (!link) { await limit('sync', 60, 10); throw new Oops(401, 'Sync key not recognised'); }
         const u = await store.get('user:' + link.uid); let local; try { local = new Intl.DateTimeFormat('en-CA', { timeZone: u.tz || 'America/New_York' }).format(new Date()); } catch { local = iso(new Date()); }
-        const got = readHealth(await req.json().catch(() => ({})), local); const src = u.platform === 'android' ? 'Health Connect' : 'Apple Health'; const have = []; const back = addDays(local, -40), ahead = addDays(local, 1);
-        for (const [d, v] of Object.entries(got.days).filter(([d]) => d >= back && d <= ahead).slice(-41)) {
-          const w = got.workouts.filter((x) => x.date === d).map(({ date, ...x }) => x);
-          if (v.steps || v.active || v.exercise || v.dist || w.length) { // daily totals only ever climb, so a partial update can't undo a fuller one
-            const k = `move:${link.uid}:${d}`; const o = (await store.get(k)) || {}; const top = (key, hi) => Math.max(o.typed && key === 'steps' ? 0 : o[key] || 0, Math.min(hi, Math.round((v[key] || 0) * (key === 'dist' ? 10 : 1)) / (key === 'dist' ? 10 : 1)));
-            await store.put(k, { steps: v.steps ? top('steps', 99999) : o.steps || 0, active: top('active', 9999), exercise: top('exercise', 1440), dist: top('dist', 200), workouts: [...new Map([...(o.workouts || []), ...w].map((x) => [x.id, x])).values()].slice(-12), at: Date.now() }); have.push('move'); }
-          if (v.weight >= 50 && v.weight < 900 && !(await store.get(`weight:${link.uid}:${d}`))) { await store.put(`weight:${link.uid}:${d}`, { lb: Math.round(v.weight * 10) / 10 }); have.push('weight'); }
-          if (v.cal || v.p || v.c || v.f) { const k = `food:${link.uid}:${d}`; const old = (await store.get(k)) || { entries: [], base: null }; const base = { ...(old.base || { cal: 0, p: 0, c: 0, f: 0 }) }; for (const key of ['cal', 'p', 'c', 'f']) if (v[key]) base[key] = num(v[key], 20000); await store.put(k, { ...old, base: { ...base, src, at: Date.now() } }); have.push('food'); }
-        }
-        for (const x of got.workouts.filter((x) => !got.days[x.date] && x.date >= back && x.date <= ahead)) { const k = `move:${link.uid}:${x.date}`; const o = (await store.get(k)) || {}; const { date, ...w } = x; await store.put(k, { ...o, workouts: [...new Map([...(o.workouts || []), w].map((y) => [y.id, y])).values()].slice(-12), at: Date.now() }); have.push('move'); }
-        await store.put('seen:' + link.uid, { ...(await store.get('seen:' + link.uid)), at: Date.now() });
-        return json({ ok: true, saved: [...new Set(have)] });
+        const sent = await req.json().catch(() => ({}));
+        if (isHC(sent)) return json({ ok: true, saved: await takeFood(link.uid, u, sent, local) });
+        return json({ ok: true, saved: await takeIn(link.uid, u, readHealth(sent, local), local) });
       }
       if (M !== 'GET' && req.headers.get('x-coach') !== '1') throw new Oops(403, 'Not from the app');
       const body = M === 'GET' ? {} : await req.json().catch(() => ({}));
@@ -297,6 +316,14 @@ export function createHandler({ store, env = {}, json = respond }) {
       if (path === 'link-code' && M === 'POST') { await limit('link:' + me.id, 10, 60); const c = S.code(6); await store.put('link:' + (await S.idOf(c)), { uid: me.id, exp: Date.now() + 9e5, key: await S.wrapKey(c, dk) }); return json({ code: c }); }
       if (path === 'recovery' && M === 'POST') { for (const { k, v } of await store.list('rec:')) if (v.uid === me.id) await store.del('rec:' + k); const c = S.code(20); await store.put('rec:' + (await S.idOf(c)), { uid: me.id, key: await S.wrapKey(c, dk) }); return json({ code: c.replace(/(.{5})(?=.)/g, '$1-') }); }
       if (path === 'sync-key' && M === 'POST') { if (me.syncKey) await store.del('sync:' + me.syncKey); const key = S.random(24); me.syncKey = await S.idOf(key); await store.put('sync:' + me.syncKey, { uid: me.id }); await store.put('user:' + me.id, me); return json({ key }); }
+      if (path === 'garmin' && M === 'POST') { // connect with the key they made on Garmin's site
+        await limit('garmin:' + me.id, 8, 60); const key = String(body.key || '').trim().replace(/^ApiKey\s+/i, ''); if (key.length < 16 || key.length > 4000 || /\s/.test(key)) throw new Oops(400, 'That doesn’t look like a whole Garmin key. Copy it again and paste it in.');
+        const was = await store.get('garmin:' + me.id); await store.put('garmin:' + me.id, { key }); const r = await garmin(me, 28);
+        if (r.err) { if (was) await store.put('garmin:' + me.id, was); else await store.del('garmin:' + me.id); throw new Oops(r.err === 'key' ? 400 : 502, r.err === 'key' ? 'Garmin didn’t accept that key. Make a new one and copy all of it.' : 'Garmin isn’t answering right now. Your key is fine to try again in a few minutes.'); }
+        return json({ ok: true, days: Object.keys(r.got.days).length, workouts: r.got.workouts.length });
+      }
+      if (path === 'garmin' && M === 'DELETE') { await store.del('garmin:' + me.id); return json({ ok: true }); }
+      if (path === 'garmin/pull' && M === 'POST') { const g = await store.get('garmin:' + me.id); if (!g || Date.now() - (g.at || 0) < 6e5) return json({ ok: true, fresh: false }); const r = await garmin(me, 3); return json({ ok: true, fresh: !!r?.got }); }
       if (path === 'sign-out' && M === 'POST') { await store.del('sess:' + who.sid); return json({ ok: true }, 200, { 'set-cookie': 'coach=; Path=/; HttpOnly; Max-Age=0' }); }
       if (path === 'reset' && M === 'POST') {
         await wipe(me);

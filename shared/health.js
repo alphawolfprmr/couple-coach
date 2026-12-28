@@ -14,3 +14,16 @@ export function readHealth(body, todayLocal) {
 }
 export const stepGoal = (me, move, today) => { if (me.aim?.steps) return me.aim.steps; const v = Object.entries(move || {}).filter(([d, m]) => d < today && m.steps > 300).sort().slice(-14).map(([, m]) => m.steps); if (v.length < 3) return null; return ((avg) => Math.max(3000, avg >= 8000 ? Math.round(avg / 500) * 500 : Math.min(8000, Math.ceil((avg * 1.08) / 500) * 500)))(v.reduce((a, b) => a + b, 0) / v.length); };
 export function libOf(name = '') { const t = name.toLowerCase(); return /walk|hik/.test(t) ? 'brisk_walk' : /run|jog/.test(t) ? 'easy_run' : /cycl|bik|spin/.test(t) ? 'bike' : /ellip/.test(t) ? 'elliptical' : /row/.test(t) ? 'rowing_machine' : /yoga|stretch|flex|pilates|cooldown/.test(t) ? 'full_stretch' : /strength|functional|core|hiit|cross/.test(t) ? 'strength' : null; }
+// Android: the HC Webhook app sends food that MyFitnessPal saved to Health Connect. It only sends what's new or changed, so each item is kept by its own id.
+export const isHC = (b) => !!b && typeof b === 'object' && 'app_version' in b && 'timestamp' in b;
+export function readFoodRecords(b, tz) {
+  const local = (t) => { const d = new Date(t); if (isNaN(d)) return null; try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz || 'America/New_York' }).format(d); } catch { return null; } }; const cap = (v, hi) => Math.min(hi, Math.round(n(v)));
+  const items = (Array.isArray(b.nutrition) ? b.nutrition : []).slice(0, 400).map((r) => ({ id: String(r.metadata?.id || `${r.start_time}|${r.name || ''}|${r.meal_type || ''}`).slice(0, 80), date: local(r.start_time), v: { cal: cap(r.calories, 9999), p: cap(r.protein_grams, 999), c: cap(r.carbs_grams, 999), f: cap(r.fat_grams, 999) } })).filter((x) => x.date && (x.v.cal || x.v.p || x.v.c || x.v.f));
+  return { items, gone: (Array.isArray(b.deleted) ? b.deleted : []).filter((x) => x?.type === 'nutrition' && x.id).slice(0, 400).map((x) => String(x.id).slice(0, 80)) };
+}
+// Health Auto Export can be set up by opening a link: help.healthyapps.dev/en/health-auto-export/automations/deep-link
+export function setupLink(kind, { url, key, food }) { // "previous7days" leaves out today, so it takes one link for each
+  const list = (a) => a.map(encodeURIComponent).join(','); const w = kind === 'workouts'; const metrics = ['Step Count', 'Apple Exercise Time', 'Active Energy', 'Walking + Running Distance', ...(food ? ['Dietary Energy', 'Protein', 'Carbohydrates', 'Total Fat'] : [])];
+  const p = [['url', encodeURIComponent(url)], ['name', encodeURIComponent({ today: 'Coach today', week: 'Coach catch-up', workouts: 'Coach workouts' }[kind])], ['enabled', 'true'], ['datatype', w ? 'workouts' : 'healthMetrics'], ['format', 'json'], ['exportversion', 'v2'], ['period', kind === 'week' ? 'previous7days' : 'today'], ['headers', list(['Authorization', `Bearer ${key}`])], ...(w ? [['includeroutes', 'false'], ['includeworkoutmetadata', 'false']] : [['metrics', list(metrics)], ['aggregatedata', 'true'], ['interval', 'days']]), ['syncinterval', kind === 'week' ? 'days' : 'hours'], ['syncquantity', '1'], ['notifyonupdate', 'false'], ['notifywhenrun', 'false']];
+  return `com.HealthExport://automation?${p.map(([k, v]) => `${k}=${v}`).join('&')}`;
+}

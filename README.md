@@ -69,15 +69,16 @@ Phones on the same Wi-Fi can open `http://YOUR-COMPUTER-IP:8787`. Installing to 
 | Separate accounts, plans, food, favorites, history | Working, stored in your Cloudflare D1 database |
 | Sharing switch | Enforced on the server. When off, the partner's phone is never sent the data |
 | Private coach chats | Working, and stored encrypted (see below) |
-| Gemini coach, plans, targets, meals, photo food estimates | Written to Google's documented format and tested against a stand-in. **Not yet run with a real key** |
+| Gemini coach, plans, targets, meals, photo food estimates | Working with a real key |
 | 61 exercises with 3D demos and pictures | Working |
 | Starting weights, set-by-set logging, “last time” numbers | Working. Suggestions are light rules of thumb based on body weight and experience, then follow the log |
 | Progress charts: time, body weight, strength, calories | Working. Private to each person |
 | Works without signal | Working. Changes are saved on the phone and sent later |
 | Typed food totals and one-tap favorites | Working |
 | Goals in plain words | Working. "Lose half a pound a week" becomes calorie targets, a pace line on the weight chart, and small suggested adjustments from real weigh-ins. Pace is capped, and it never goes under 1,400 calories |
-| Apple Watch steps, exercise minutes, workouts | The receiving side is built and tested with sample data. **Not yet tested with a real iPhone.** Websites can't read Apple Health, so her iPhone passes it along using either the Health Auto Export app (automatic sending is a paid feature) or a free Apple Shortcut. Steps are in the app under Settings, Apple Watch and Health |
-| Android Health Connect | **Not available to websites.** Type totals in, or use an automation app that can post to the same address |
+| Apple Watch and MyFitnessPal on iPhone | One setup for both, in Settings, Watch and food apps. Websites can't read Apple Health, so the Health Auto Export app passes it along (automatic sending is a paid feature). The app opens it with everything filled in. A free Apple Shortcut also works, without workouts or food. The receiving side is tested with sample data. **Not yet tested with a real iPhone** |
+| Garmin | Paste a free Garmin personal API key once, on any phone. Steps and activities arrive every hour and when the app is opened. Built from Garmin's own published client and tested against a stand-in. **Not yet tested with a real Garmin account.** Garmin allows this for personal, non-commercial use only |
+| MyFitnessPal on Android | Through Health Connect and the HC Webhook app, or type the day's totals in. **Not yet tested with a real phone** |
 | Four-week plan | Working. Fixed rules, not the AI, decide how each week grows. Check-ins change the weeks ahead, and time away brings an easier week |
 | Rest timer sounds | Working: ticks, a chime, and an optional spoken next set. Choose in Settings, Workout sounds, or tap the rest timer. iPhones mute website sounds in silent mode unless "Play even on silent" is on, which pauses music. **Not yet heard on a real iPhone** |
 | "This hurts" button | Working. Stops, says when to get help, swaps moves that load the sore spot, asks again in a few days, and brings the old moves back lighter |
@@ -92,8 +93,9 @@ Settings, Help and account, Where my advice comes from, lists the sources, and "
 - Neither partner can see the other's coach chats, body weight, goal, watch data, weights lifted, workout feelings, health notes, sore spots, coach messages or food item names in the app.
 - Chats and what Coach remembers are encrypted with a key that only that person's signed-in phone can unlock. Looking in the database won't show them.
 - Goals, health notes, weigh-ins, watch data and workout notes are stored unencrypted, so whoever owns the Cloudflare account could read those there. That person could also, with effort, change the server's code.
+- A Garmin key is stored on your server so it can check every hour. It's never sent back to a phone, shown to a partner or put in this repository, but whoever owns the Cloudflare account could read it. It can only read Garmin data. Disconnecting deletes it, and you can also cancel it on Garmin's site.
 - Phone notifications travel encrypted through Apple's or Google's delivery service and never mention weight, food or health.
-- Messages to Coach, plus the profile details needed to answer, are sent to Google's Gemini.
+- Messages to Coach, plus the profile details needed to answer, are sent to Google's Gemini, including recent steps and workouts from a connected watch.
 
 This is a coaching aid, not medical advice. It never suggests under 1,400 calories a day, and leaves calorie numbers out entirely for anyone under 18, pregnant, breastfeeding, or who mentions an eating disorder.
 

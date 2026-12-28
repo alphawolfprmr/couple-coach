@@ -1,6 +1,6 @@
 // Four weeks that grow on purpose. Gemini (or the built-in planner) designs one good week;
 // these fixed rules decide how it progresses, so the pace is never left to an AI.
-import { BY_ID, alternatives, avoidGroups, detail, make, stepLevel, uid } from './library.js';
+import { BY_ID, fitName, alternatives, avoidGroups, detail, make, stepLevel, uid } from './library.js';
 import { dayMinutes } from './library.js';
 import { DAYS, REST, addDays, dayKey, daysBetween, level, weekStart } from './planner.js';
 
@@ -26,7 +26,8 @@ export const ABOUT = (me) => ['Get comfortable. Everything should feel doable.',
 export const anchor = (startedOn) => { const ws = weekStart(startedOn); return daysBetween(ws, startedOn) >= 3 ? addDays(ws, 7) : ws; };
 export const weekIndex = (plan, date) => (plan?.startedOn ? Math.floor(daysBetween(anchor(plan.startedOn), weekStart(date)) / 7) : 0);
 export const clampWeek = (plan, date) => Math.min(3, Math.max(0, weekIndex(plan, date)));
-export const daysFor = (plan, date) => plan?.weeks?.[clampWeek(plan, date)] || plan?.days || {};
+const named = (days) => Object.fromEntries(Object.entries(days).map(([k, d]) => [k, fitName(d)]));
+export const daysFor = (plan, date) => named(plan?.weeks?.[clampWeek(plan, date)] || plan?.days || {});
 export const planDay = (plan, date) => daysFor(plan, date)[dayKey(date)] || REST;
 export const withWeeks = (plan, me) => (plan && !plan.weeks ? { ...plan, weeks: buildWeeks(plan.days, me || {}) } : plan);
 
@@ -65,14 +66,14 @@ export function daysAway(plan, logs, today) { // days since they last did anythi
 }
 // Swaps sore-spot moves out of one day, and remembers what was there so it can come back.
 export function dodgeDay(day, me, keep = []) {
-  if (day.rest) return { day, out: [] }; const av = avoidGroups(me.limits); const ex = [], out = []; const used = (id) => day.ex.some((o) => o.lib === id) || ex.some((o) => o.lib === id); let ran = false;
+  if (day.rest) return { day, out: [] }; const av = avoidGroups(me.limits); const ex = [], out = []; const used = (id) => day.ex.some((o) => o.lib === id) || ex.some((o) => o.lib === id); 
   for (const e of day.ex) {
     const x = BY_ID[e.lib]; if (keep.includes(e.id) || !x || (!av.has(x.id) && !av.has(x.g))) { ex.push(e); continue; }
-    const alt = alternatives(e, me).find((a) => !used(a.id)); if (x.g === 'run') ran = true; out.push({ from: e.name, to: alt?.n || null }); if (!alt) continue;
+    const alt = alternatives(e, me).find((a) => !used(a.id)); out.push({ from: e.name, to: alt?.n || null }); if (!alt) continue;
     const n = make(alt.id, { id: e.id }); for (const k of ['sets', 'reps', 'secs', 'mins']) if (n[k] && e[k]) n[k] = e[k]; n.was = { ...(e.was || e) }; delete n.was.was; ex.push(n);
   }
-  if (!ex.length) return { day: { ...REST, ex: [] }, out }; const runs = ex.some((e) => BY_ID[e.lib]?.g === 'run');
-  return { day: { ...day, ex, title: ran && !runs ? day.title.replace(/\brun\b/i, 'cardio') : day.title }, out };
+  if (!ex.length) return { day: { ...REST, ex: [] }, out };
+  return { day: { ...day, ex }, out };
 }
 export function dodge(plan, date, me) { // the weeks ahead
   const p = copy(plan), i = clampWeek(plan, date), out = [];

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { call, ApiError, DEMO, samplePartner, sampleHistory, sampleWatch } from 'virtual:net';
 import { foodTotals, iso } from '../shared/planner.js';
-import { estMinutes } from '../shared/library.js';
+import { fitName, estMinutes } from '../shared/library.js';
 import { editFrom, planDay } from '../shared/block.js';
 import { keyOf } from '../shared/weights.js';
 export { call as rawCall, ApiError, DEMO, samplePartner, sampleHistory, sampleWatch };
@@ -60,22 +60,25 @@ export async function refresh() {
   await flush(); if (outbox.length) return;
   try { const data = await api('GET', 'state'); if (outbox.length) return; local.set('data', data); set({ data, phase: data.me.onboarded ? 'app' : 'onboard' }); const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; if (tz && data.me.tz !== tz) save.me({ tz }); } catch (e) { if (e.status === 401) { local.set('data', null); set({ phase: 'signin', data: null }); } }
 }
+export async function pullGarmin() { // fresh numbers when the app is opened
+  const g = get().data?.garmin; if (DEMO || !g || g.err === 'key' || Date.now() - (g.at || 0) < 6e5) return; try { if ((await api('POST', 'garmin/pull', {})).fresh) await refresh(); } catch { /* the hourly check will catch it */ }
+}
 export async function boot() {
   const cached = local.get('data'); const join = /[#&]join=([\w-]+)/.exec(location.hash)?.[1];
   if (cached?.me?.onboarded) set({ data: cached, phase: 'app' });
   try {
     const s = await api('GET', 'status');
-    if (s.signedIn) { if (join) { history.replaceState(null, '', '/'); toast('This phone is already set up'); } return refresh(); }
+    if (s.signedIn) { setTimeout(pullGarmin, 1500); if (join) { history.replaceState(null, '', '/'); toast('This phone is already set up'); } return refresh(); }
     if (cached) { local.set('data', null); local.set('outbox', null); outbox = []; }
     if (join) set({ phase: 'onboard', data: null, join });
     else if (s.claimed) set({ phase: 'signin', data: null });
     else set({ phase: 'onboard', data: null, needsCode: s.needsCode });
   } catch { if (!cached) set({ phase: 'offline' }); }
 }
-export function forget() { local.set('data', null); local.set('outbox', null); local.set('onboard', null); outbox = []; set({ data: null, localChat: [], sheet: null, player: null, tab: 'today' }); }
+export function forget() { local.set('data', null); local.set('outbox', null); local.set('onboard', null); local.set('setup', null); outbox = []; set({ data: null, localChat: [], sheet: null, player: null, tab: 'today' }); }
 
 // ---- small shared readings of the data ----
-export const dayFor = (data, date) => data.over?.[date] || planDay(data.plan, date);
+export const dayFor = (data, date) => fitName(data.over?.[date]) || planDay(data.plan, date);
 export const logFor = (data, date, day) => ({ title: day.title, total: day.ex.length, done: [], finished: false, feel: null, note: '', sets: {}, mins: 0, est: 0, ...data.logs?.[date] });
 const estOf = (day, done) => Math.round(day.ex.filter((e) => done.includes(e.id)).reduce((t, e) => t + estMinutes(e), 0));
 // The numbers to show for one set: what was typed, else the set before it, else the suggestion.

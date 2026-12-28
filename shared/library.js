@@ -177,3 +177,17 @@ export function matchByName(name = '') {
 export const kindOfEx = (ex) => { const g = (BY_ID[ex?.lib] || matchByName(ex?.name)).g; return ['walk', 'run', 'warmup'].includes(g) ? 'cardio' : g === 'mobility' ? 'stretch' : 'strength'; };
 export function kindOf(day) { if (!day || day.rest) return 'rest'; const m = { cardio: 0, stretch: 0, strength: 0 }; for (const e of day.ex) m[kindOfEx(e)] += estMinutes(e) * (BY_ID[e.lib]?.g === 'warmup' ? 0.1 : 1); return m.strength > 0 && m.strength >= m.cardio * 0.7 ? 'strength' : m.cardio >= m.stretch ? 'cardio' : 'stretch'; }
 export const heroOf = (day) => day.ex.find((e) => BY_ID[e.lib] && !['warmup', 'mobility'].includes(BY_ID[e.lib].g)) || day.ex.find((e) => BY_ID[e.lib]) || null;
+
+// A day's name has to match what's in it, even after moves are swapped, dropped or moved. Done when it's read, so the first name returns if the first moves do.
+const RUNNY = /\b(?:(?:easy|long|tempo|recovery|steady|short|running|treadmill|speed|hill|fast)\s+)*(?:run\s*\/\s*walk|runs?|running|jog(?:ging)?|intervals?|tempo|sprints?|speed work|fartlek|cardio)\b/i;
+const WALKY = /\b(?:(?:easy|brisk|long|recovery|steady|short|treadmill|incline)\s+)*walk(?:ing)?\b/i, BIKEY = /\b(?:(?:easy|long|steady|short|indoor)\s+)*(?:bike(?:\s+ride)?|ride|cycling)\b/i;
+const actKind = (e) => { const t = `${BY_ID[e.lib]?.n || ''} ${e.name || ''}`.toLowerCase(); return BY_ID[e.lib]?.g === 'run' || /\b(run|running|jog|sprint)/.test(t) ? 'run' : /cycl|bike|spin/.test(t) ? 'bike' : /\bwalk|treadmill/.test(t) ? 'walk' : BY_ID[e.lib]?.g === 'walk' || /ellip|\brow(er|ing)\b|swim|cardio|interval/.test(t) ? 'other' : null; };
+export function fitName(day) {
+  if (!day || day.rest || !day.title || !day.ex?.length) return day;
+  const kinds = day.ex.map(actKind); const say = [['run', RUNNY], ['walk', WALKY], ['bike', BIKEY]].find(([, r]) => r.test(day.title)); if (!say) return day; const [claim, words] = say;
+  const hard = claim === 'run' && /\b(intervals?|tempo|sprints?|speed|fartlek)\b/i.test(day.title), isHard = day.ex.some((e) => ['intervals', 'tempo_run'].includes(e.lib) || /interval|tempo|sprint|hiit|speed|fartlek|run ?\/ ?walk/i.test(e.name || ''));
+  if ((kinds.includes(claim) && (!hard || isHard)) || (/\bcardio\b/i.test(day.title) && kinds.some(Boolean) && !/\b(run|jog|tempo)/i.test(day.title)) || (claim !== 'run' && !kinds.some(Boolean)) || (/interval/i.test(day.title) && !/\brun/i.test(day.title) && day.ex.some((e) => /interval|hiit/i.test(e.name || '')))) return day;
+  const i = kinds.includes(claim) ? kinds.indexOf(claim) : kinds.findIndex(Boolean); let name = i >= 0 ? day.ex[i].name : ''; if (name) name = name[0].toUpperCase() + name.slice(1).toLowerCase();
+  let title = name ? day.title.replace(words, name) : day.title.replace(words, '').replace(/^\s*[+&,-]\s*|\s*[+&,-]\s*$/g, '').trim(); if (!name && (!title || /^,|^short version/i.test(title))) title = day.ex.some((e) => e.sets) ? 'Strength' : 'Stretch and recover';
+  title = title[0].toUpperCase() + title.slice(1); return title === day.title ? day : { ...day, title };
+}
