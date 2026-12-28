@@ -1,0 +1,50 @@
+import React, { useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { CalendarDays, ChartNoAxesColumn, Home, MessageCircle, Settings as Cog, WifiOff } from 'lucide-react';
+import './app.css';
+import { Btn, CoachMark, Dots, Sheet, cx } from './ui.jsx';
+import { DEMO, api, boot, flush, local, pending, refresh, set, toast, today, useStore } from './store.js';
+import Onboarding from './onboarding.jsx'; import Today from './today.jsx'; import Week, { AddSheet, DaySheet } from './week.jsx'; import Coach, { CheckIn, loadPlan } from './coach.jsx'; import Player from './player.jsx'; import Food from './food.jsx'; import Progress, { Weigh } from './progress.jsx'; import { ExSheet } from './exercise.jsx'; import { Steps, WatchSheet } from './movement.jsx'; import { Hurt } from './hurt.jsx'; import { SoundSheet } from './soundsheet.jsx';
+import { Hello } from './hello.jsx'; import { Sources } from './why.jsx'; import { Weeks } from './month.jsx'; import { buildWeeks } from '../shared/block.js';
+import Settings, { About, Apps, Help, Phones, Privacy, Confirm, Device, Install, Invite, Memory, Sync, Targets, installed } from './settings.jsx';
+import { buildPlan } from '../shared/planner.js';
+
+const TABS = [['today', 'Today', Home], ['week', 'Workouts', CalendarDays], ['coach', 'Coach', MessageCircle], ['progress', 'Progress', ChartNoAxesColumn], ['settings', 'Settings', Cog]];
+function SignIn() {
+  const [c, setC] = useState(''); const [busy, setBusy] = useState(false);
+  const go = async (e) => { e.preventDefault(); setBusy(true); try { await api('POST', 'use-code', { code: c }); await boot(); } catch (x) { toast(x.message); } setBusy(false); };
+  return <form onSubmit={go} className="mx-auto flex min-h-dvh max-w-[480px] flex-col justify-center gap-5 bg-ink px-6"><CoachMark size={52} /><div><h1 className="text-[32px] font-bold leading-tight">Welcome back</h1><p className="mt-2 text-[16px] leading-relaxed text-dusk-400">Enter a sign-in code or your backup key. To get a code, open Coach where you’re already signed in, then go to Settings, Phones and backup, Use on another device.</p></div><input className="field text-center text-xl uppercase tracking-widest" autoCapitalize="characters" autoComplete="off" autoCorrect="off" aria-label="Sign-in code" placeholder="ABC DEF" value={c} onChange={(e) => setC(e.target.value)} /><Btn type="submit" kind="main" busy={busy} disabled={c.replace(/\W/g, '').length < 6}>Continue</Btn><p className="text-[15px] text-dusk-500">New here? Ask your partner to send you an invite link.</p></form>;
+}
+function Rebuild({ close }) {
+  const { data } = useStore(); const [plan, setPlan] = useState(null); const [busy, setBusy] = useState(false);
+  const go = async () => { setBusy(true); await flush(); try { setPlan((await api('POST', 'coach/plan', { mode: 'revise', text: 'My details just changed. Rebuild my week around them.' })).plan); } catch { setPlan(buildPlan(data.me)); } setBusy(false); };
+  return <Sheet title={plan ? 'Your updated plan' : 'Saved. Rebuild your plan too?'} onClose={close} foot={<div className="flex gap-2.5"><Btn onClick={close}>Keep my current plan</Btn><Btn kind="main" className="flex-1" busy={busy} onClick={plan ? () => loadPlan(plan) : go}>{plan ? 'Load it' : 'Rebuild it'}</Btn></div>}>{plan ? <><p className="pb-2 text-[16px] text-dusk-300">{plan.why}</p><Weeks preview plan={{ ...plan, startedOn: today(), weeks: buildWeeks(plan.days, data.me) }} /></> : <p className="pb-3 pt-1 text-[16px] text-dusk-300">Those changes affect your workouts. I can fit a new plan around them, and you’ll see it before anything changes.</p>}</Sheet>;
+}
+function Sheets() {
+  const sh = useStore((s) => s.sheet); if (!sh) return null; const close = () => set({ sheet: null }); const M = { food: Food, ex: ExSheet, weigh: Weigh, steps: Steps, hurt: Hurt, hello: Hello, sound: SoundSheet, sources: Sources, watch: WatchSheet, checkin: CheckIn, add: AddSheet, day: DaySheet, about: About, privacy: Privacy, apps: Apps, phones: Phones, help: Help, targets: Targets, memory: Memory, invite: Invite, install: Install, device: Device, sync: Sync, rebuild: Rebuild }[sh.kind];
+  if (sh.kind === 'install' && sh.first && (installed() || DEMO)) return null;
+  return M ? <M key={sh.kind} {...sh} close={close} /> : <Confirm kind={sh.kind} close={close} />;
+}
+function App() {
+  const s = useStore(); const [, tick] = useState(0);
+  useEffect(() => { const go = (g) => { if (['today', 'coach', 'week'].includes(g)) set({ tab: g }); }; if (/^#(today|coach|week)$/.test(location.hash)) { go(location.hash.slice(1)); history.replaceState(null, '', '/'); } navigator.serviceWorker?.addEventListener?.('message', (e) => go(e.data?.go)); boot(); let day = today(); const wake = () => { if (document.hidden) return; if (today() !== day) { day = today(); tick((n) => n + 1); } if (['app'].includes(useStoreNow().phase)) refresh(); }; document.addEventListener('visibilitychange', wake); window.addEventListener('online', wake); const i = setInterval(wake, 90000); return () => { document.removeEventListener('visibilitychange', wake); window.removeEventListener('online', wake); clearInterval(i); }; }, []);
+  useEffect(() => { window.scrollTo(0, 0); }, [s.tab]);
+  const Tab = { today: Today, week: Week, coach: Coach, progress: Progress, settings: Settings }[s.tab];
+  return <>
+    {s.phase === 'loading' && <div className="grid min-h-dvh place-items-center text-dusk-500"><Dots /></div>}
+    {s.phase === 'offline' && <div className="mx-auto grid min-h-dvh max-w-[480px] content-center gap-4 px-6 text-center"><WifiOff size={30} className="mx-auto text-dusk-500" /><h1 className="text-2xl font-bold">Can’t reach your coach</h1><p className="text-[16px] text-dusk-400">Check your connection and try again. The first setup needs to be online.</p><Btn kind="main" onClick={() => { set({ phase: 'loading' }); boot(); }}>Try again</Btn></div>}
+    {s.phase === 'signin' && <SignIn />}
+    {s.phase === 'onboard' && <Onboarding />}
+    {s.phase === 'app' && s.data && <div className="mx-auto min-h-dvh max-w-[480px] bg-ink pt-[env(safe-area-inset-top)]">
+      <main className={cx('px-4', s.tab !== 'coach' && 'pb-[calc(6.5rem+env(safe-area-inset-bottom))]')}>{!s.online && s.tab !== 'coach' && <p role="status" className="flex items-center gap-2 pt-3 text-[14px] text-amber-200"><WifiOff size={16} />Offline. {pending() ? 'Your changes are saved here and will sync.' : 'You can keep going.'}</p>}<Tab /></main>
+      <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto grid max-w-[480px] grid-cols-5 bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">{TABS.map(([id, l, I]) => <button type="button" key={id} aria-current={s.tab === id ? 'page' : undefined} onClick={() => set({ tab: id, ...(id === 'week' && s.tab !== 'week' ? { viewing: false, weekDay: null } : {}) })} className={cx('flex h-[68px] flex-col items-center justify-center gap-1 text-[12px] font-medium', s.tab === id ? 'text-glow-300' : 'text-dusk-400')}><I size={23} strokeWidth={s.tab === id ? 2.3 : 1.9} />{l}</button>)}</nav>
+      {s.player && <Player date={s.player} />}
+    </div>}
+    <Sheets />
+    {s.toast && <div role="status" className="rise pointer-events-none fixed inset-x-0 top-[calc(0.75rem+env(safe-area-inset-top))] z-[60] flex justify-center px-4"><div className="pointer-events-auto flex min-h-12 items-center gap-1 rounded-2xl bg-dusk-100 px-4 text-[15px] font-medium text-dusk-950 shadow-xl">{s.toast.msg}{s.toast.undo && <button type="button" className="-mr-2 min-h-12 px-3 font-semibold text-glow-800" onClick={() => { s.toast.undo(); set({ toast: null }); }}>Undo</button>}</div></div>}
+  </>;
+}
+import { get as useStoreNow } from './store.js';
+createRoot(document.getElementById('root')).render(<App />);
+if (!DEMO && 'serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('/sw.js').catch(() => {});
+if (!DEMO) navigator.storage?.persist?.();

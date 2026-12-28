@@ -1,0 +1,39 @@
+@import "tailwindcss";
+@import "@fontsource-variable/figtree";
+@import "@fontsource-variable/gabarito";
+@theme {
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif; --font-head: "Gabarito Variable", "Figtree Variable", sans-serif;
+  --color-ink: #1b1732; --color-card: #262042; --color-soft: #322a55; --color-edge: #40376a;
+  --color-dusk-100: #f6f3fd; --color-dusk-200: #e5dff5; --color-dusk-300: #cdc5e5; --color-dusk-400: #b2a8d1; --color-dusk-500: #9c92c0; --color-dusk-600: #6f6598; --color-dusk-700: #4f457c; --color-dusk-800: #3a3162; --color-dusk-950: #17112e;
+  --color-glow-100: #ffe8da; --color-glow-200: #ffd9c2; --color-glow-300: #ffc4a1; --color-glow-400: #ffb084; --color-glow-800: #a03a14;
+  --color-mint: #98e3c3; --color-strength: #ffb084; --color-cardio: #8fcdff; --color-stretch: #cdb8ff; --color-rest: #98e3c3;
+}
+@layer base {
+  html { background: #120e24; color-scheme: dark; -webkit-text-size-adjust: 100%; }
+  body { @apply font-sans text-dusk-100 antialiased; overscroll-behavior-y: none; }
+  button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  button:disabled { cursor: default; }
+  :focus-visible { outline: 2px solid #ffb084; outline-offset: 2px; }
+  input, textarea, select { font-size: 16px; } /* smaller text makes iPhones zoom in */
+  h1, h2, h3 { text-wrap: balance; } h1, h2 { font-family: var(--font-head); } p { text-wrap: pretty; }
+}
+@utility field { @apply w-full rounded-xl border border-dusk-700 bg-ink px-3.5 py-3 text-dusk-100 placeholder:text-dusk-500 focus:border-glow-400 focus:outline-none; }
+@utility no-bar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes sheet { from { transform: translateY(100%); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes blink { 0%, 70%, 100% { opacity: .25; } 35% { opacity: 1; } }
+.rise { animation: rise .32s cubic-bezier(.2,.8,.3,1) backwards; }
+.sheet { animation: sheet .3s cubic-bezier(.2,.85,.25,1); }
+.fade { animation: fade .2s; }
+.dot { animation: blink 1.3s infinite; }
+@media (prefers-reduced-motion: reduce) { .rise, .sheet, .fade { animation: none; } }
+@keyframes pop { 0% { transform: scale(.6); } 60% { transform: scale(1.15); } }
+.pop { animation: pop .3s cubic-bezier(.3,1.4,.5,1); }
+@keyframes drift { from { transform: translateY(-20vh) rotate(0); opacity: 1; } to { transform: translateY(105vh) rotate(540deg); opacity: .6; } }
+.bit { position: absolute; top: 0; animation: drift 2.6s cubic-bezier(.3,.4,.7,1) both; }
+@media (prefers-reduced-motion: reduce) { .pop, .bit { animation: none; } .bit { display: none; } }
+
+.timesup { animation: timesup .8s ease-in-out 2; }
+@keyframes timesup { 50% { background-color: var(--color-glow-400); } }
+@media (prefers-reduced-motion: reduce) { .timesup { animation: none; outline: 3px solid var(--color-glow-400); outline-offset: -3px; } }
