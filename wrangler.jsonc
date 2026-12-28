@@ -4,7 +4,7 @@
   "main": "server/index.js",
   "compatibility_date": "2026-09-01",
   "assets": { "directory": "./dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
-  "d1_databases": [{ "binding": "DB", "database_name": "couple-coach" }],   // created for you by `npm run deploy`. Deploying from GitHub? Add "database_id" here (see README)
+  "d1_databases": [{ "binding": "DB", "database_name": "couple-coach", "database_id": "41cd21fd-120e-4793-8709-85bba2a89969" }],
   "triggers": { "crons": ["0 * * * *"] },   // once an hour, so the coach can say hello at the time each person picked
   "vars": { "GEMINI_MODEL": "gemini-3.8-flash" }
   // GEMINI_API_KEY never goes in this file. Run: npm run add-key
