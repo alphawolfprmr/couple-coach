@@ -1,0 +1,16 @@
+// Reads what an iPhone sends us: either a simple Apple Shortcut, or the Health Auto Export app.
+const n = (v) => { const x = parseFloat(String(v?.qty ?? v ?? '').replace(/,/g, '')); return Number.isFinite(x) && x > 0 ? x : 0; };
+const DAY = /^\d{4}-\d\d-\d\d/; const day = (s) => (DAY.test(String(s)) ? String(s).slice(0, 10) : null);
+const KEYS = { step_count: 'steps', steps: 'steps', active_energy: 'active', active_calories: 'active', activeenergy: 'active', apple_exercise_time: 'exercise', exercise_minutes: 'exercise', walking_running_distance: 'dist', distance: 'dist', weight_body_mass: 'weight', body_mass: 'weight', weight: 'weight', dietary_energy: 'cal', dietary_energy_consumed: 'cal', calories: 'cal', protein: 'p', carbohydrates: 'c', carbs: 'c', total_fat: 'f', fat: 'f' };
+const LAST = new Set(['weight']);
+export function readHealth(body, todayLocal) {
+  const days = {}; const put = (d, k, v) => { if (!d || !v) return; const o = (days[d] ||= {}); o[k] = LAST.has(k) ? v : (o[k] || 0) + v; }; const out = { days, workouts: [] };
+  const conv = (k, v, u = '') => { u = String(u).toLowerCase(); if ((k === 'active' || k === 'cal') && /kj/.test(u)) return v / 4.184; if (k === 'weight' && /kg/.test(u)) return v * 2.2046; if (k === 'dist' && /km/.test(u)) return v * 0.6214; if (k === 'exercise' && /^(s|sec)/.test(u)) return v / 60; return v; };
+  const list = body?.data?.metrics || body?.metrics;
+  if (Array.isArray(list)) for (const m of list.slice(0, 60)) { const k = KEYS[String(m.name || '').toLowerCase().replace(/[ -&]+/g, '_')]; if (k) for (const p of (m.data || []).slice(0, 5000)) put(day(p.date), k, conv(k, n(p.qty), m.units)); }
+  else for (const [name, v] of Object.entries(body || {})) { const k = KEYS[name.toLowerCase().replace(/[ -]+/g, '_')]; if (k) put(day(body.date) || todayLocal, k, conv(k, n(v), String(v).replace(/[\d.,\s]/g, ''))); }
+  for (const w of (body?.data?.workouts || body?.workouts || []).slice(0, 60)) { const d = day(w.start); if (!d) continue; const a = Date.parse(String(w.start).replace(/^(\S+) (\S+) ([+-]\d\d):?(\d\d)$/, '$1T$2$3:$4')), b = Date.parse(String(w.end).replace(/^(\S+) (\S+) ([+-]\d\d):?(\d\d)$/, '$1T$2$3:$4')); const mins = Math.round(b > a ? (b - a) / 6e4 : n(w.duration) / 60); if (mins >= 3) out.workouts.push({ date: d, id: String(w.id || w.start).slice(0, 40), name: String(w.name || 'Workout').slice(0, 40), mins: Math.min(600, mins) }); }
+  return out;
+}
+export const stepGoal = (me, move, today) => { if (me.aim?.steps) return me.aim.steps; const v = Object.entries(move || {}).filter(([d, m]) => d < today && m.steps > 300).sort().slice(-14).map(([, m]) => m.steps); if (v.length < 3) return null; return ((avg) => Math.max(3000, avg >= 8000 ? Math.round(avg / 500) * 500 : Math.min(8000, Math.ceil((avg * 1.08) / 500) * 500)))(v.reduce((a, b) => a + b, 0) / v.length); };
+export function libOf(name = '') { const t = name.toLowerCase(); return /walk|hik/.test(t) ? 'brisk_walk' : /run|jog/.test(t) ? 'easy_run' : /cycl|bik|spin/.test(t) ? 'bike' : /ellip/.test(t) ? 'elliptical' : /row/.test(t) ? 'rowing_machine' : /yoga|stretch|flex|pilates|cooldown/.test(t) ? 'full_stretch' : /strength|functional|core|hiit|cross/.test(t) ? 'strength' : null; }

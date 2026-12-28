@@ -1,0 +1,319 @@
+import * as S from './secrets.js';
+import { ask, keyWorks, systemFor, SCHEMAS, CoachError } from './gemini.js';
+import { careNote, nothing } from '../shared/limits.js';
+import { cleanPlan, cleanDay, planFromModel, shapeTargets, suggestTargets, targetBlock, remaining, foodTotals, addDays, weekStart, iso } from '../shared/planner.js';
+import { avoidGroups, uid } from '../shared/library.js';
+import { readHealth } from '../shared/health.js';
+import { listen, readDays } from '../shared/listen.js';
+import { settleAim, aimText } from '../shared/goal.js';
+import { daysFor, weekIndex, withWeeks } from '../shared/block.js';
+import { localNow, nudge } from '../shared/nudge.js';
+import { keys, okEndpoint, send } from './push.js';
+import { GEAR_LABEL, readGear } from '../shared/gear.js';
+
+const YEAR = 31536000;
+const respond = (v, status = 200, headers = {}) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });
+class Oops extends Error { constructor(status, msg, extra) { super(msg); this.status = status; this.extra = extra; } }
+const txt = (v, n) => String(v ?? '').trim().slice(0, n);
+const num = (v, hi) => Math.min(hi, Math.max(0, Math.round(Number(v) || 0)));
+
+export function createHandler({ store, env = {}, json = respond }) {
+  // ---- sign-in ----
+  const cookie = (token, secure) => `coach=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${YEAR}${secure ? '; Secure' : ''}`;
+  async function signIn(userId, dk, secure) {
+    const token = S.random();
+    await store.put('sess:' + (await S.idOf(token)), { uid: userId, key: await S.wrapKey(token, dk), at: Date.now() });
+    return { 'set-cookie': cookie(token, secure) };
+  }
+  async function whoami(req) {
+    const token = /(?:^|;\s*)coach=([\w-]+)/.exec(req.headers.get('cookie') || '')?.[1];
+    if (!token) return null;
+    const sid = await S.idOf(token); const s = await store.get('sess:' + sid);
+    const me = s && (await store.get('user:' + s.uid));
+    if (!me) return null;
+    return { me, sid, dk: await S.unwrapKey(token, s.key) };
+  }
+  async function limit(what, max, minutes) {
+    const slot = Math.floor(Date.now() / (minutes * 6e4)); const k = `rate:${what}`;
+    const r = (await store.get(k)) || {}; const n = r.slot === slot ? r.n : 0;
+    if (n >= max) throw new Oops(429, 'That’s a lot in a short time. Give it a little while and try again.');
+    await store.put(k, { slot, n: n + 1 });
+  }
+  const secret = async (key, dk, dflt) => { const b = await store.get(key); return b ? S.openJson(dk, b.box) : dflt; };
+  const keep = async (key, dk, v) => store.put(key, { box: await S.sealJson(dk, v) });
+
+  // ---- partner: the only place another person's data is ever read ----
+  async function partnerOf(me) {
+    const house = await store.get('house'); const id = house?.users.find((u) => u !== me.id);
+    return id ? store.get('user:' + id) : null;
+  }
+  async function partnerView(me, today) {
+    const p = await partnerOf(me);
+    if (!p) return null;
+    if (!p.onboarded) return { name: p.name || 'Your partner', settingUp: true, sharing: false };
+    if (!p.sharing) return { name: p.name, sharing: false };
+    const [plan, food, logs, over] = await Promise.all([store.get('plan:' + p.id), store.get(`food:${p.id}:${today}`), store.list(`log:${p.id}:`, addDays(today, -30)), store.list(`over:${p.id}:`, weekStart(today))]);
+    const strip = (d) => ({ title: d.title, rest: d.rest, ex: d.ex.map(({ note, was, ...e }) => e) });
+    return {
+      name: p.name, sharing: true, targets: p.targets || null, food: foodTotals(food),
+      plan: plan && { days: Object.fromEntries(Object.entries(daysFor(plan, today)).map(([k, d]) => [k, strip(d)])) },
+      over: Object.fromEntries(over.map(({ k, v }) => [k, strip(v)])),
+      logs: Object.fromEntries(logs.map(({ k, v }) => [k, { title: v.title, done: v.done, total: v.total, finished: v.finished }])),
+    };
+  }
+  async function stateOf(me, today) {
+    const from = addDays(today, -400);
+    const [plan, logs, over, foods, favs, note, partner, reacts, weights, moves, seen] = await Promise.all([
+      store.get('plan:' + me.id), store.list(`log:${me.id}:`, from), store.list(`over:${me.id}:`, weekStart(today)), store.list(`food:${me.id}:`, addDays(today, -400)),
+      store.get('favs:' + me.id), store.get(`note:${me.id}`), partnerView(me, today), store.get('react:' + me.id), store.list(`weight:${me.id}:`, from), store.list(`move:${me.id}:`, from), store.get('seen:' + me.id)]);
+    const food = foods.find((x) => x.k === today)?.v;
+    if (seen?.opened !== today) await store.put('seen:' + me.id, { ...seen, opened: today }); const { syncKey, ...mine } = me;
+    const obj = (l) => Object.fromEntries(l.map(({ k, v }) => [k, v]));
+    return { me: { ...mine, hasSync: !!syncKey }, plan: withWeeks(plan, me), logs: obj(logs), over: obj(over), food: { [today]: food || { entries: [], base: null } }, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)]).filter(([, t]) => t.cal || t.p)), move: obj(moves), seen: seen?.at || null, weights: Object.fromEntries(weights.map(({ k, v }) => [k, v.lb])), favs: favs || [], note: note?.date === today ? note.text : null, partner, reacts: reacts || [], coach: await coachStatus() };
+  }
+  async function coachStatus(fresh) {
+    if (!env.GEMINI_API_KEY) return 'nokey';
+    const c = await store.get('coachstatus');
+    if (!fresh && c && Date.now() - c.at < 6e5) return c.s;
+    const s = await keyWorks(env); await store.put('coachstatus', { s, at: Date.now() }); return s;
+  }
+
+  // ---- saving: whole documents, so saving twice is harmless ----
+  const DATE = /^\d{4}-\d\d-\d\d$/;
+  const cleanAim = (a) => { if (!a || typeof a !== 'object') return null; const o = {}; if (['lose', 'gain', 'maintain'].includes(a.type)) o.type = a.type; const f = (v, lo, hi) => { v = Number(v); return v >= lo && v <= hi ? Math.round(v * 100) / 100 : undefined; };
+    o.rate = f(a.rate, 0.05, 2); o.target = f(a.target, 80, 600); o.steps = f(a.steps, 1000, 40000); if (DATE.test(a.by)) o.by = a.by; if (a.event) o.event = txt(a.event, 40); if (a.start && DATE.test(a.start.date)) o.start = { lb: f(a.start.lb, 50, 900), date: a.start.date }; for (const k in o) if (o[k] === undefined) delete o[k]; return Object.keys(o).length ? o : null; };
+  const savers = {
+    move: async (me, d, b) => { const k = `move:${me.id}:${d}`; const old = (await store.get(k)) || {}; await store.put(k, { ...old, steps: num(b.steps, 99999), typed: true }); },
+    plan: async (me, _, b) => store.put('plan:' + me.id, cleanPlan(b)),
+    over: async (me, d, b) => (b ? store.put(`over:${me.id}:${d}`, cleanDay(b)) : store.del(`over:${me.id}:${d}`)),
+    log: async (me, d, b) => store.put(`log:${me.id}:${d}`, {
+      title: txt(b.title, 60), total: num(b.total, 30), done: (b.done || []).slice(0, 30).map((x) => txt(x, 12)), finished: !!b.finished, mins: num(b.mins, 600), est: num(b.est, 600),
+      counted: (b.counted || []).slice(0, 10).map((x) => txt(x, 40)),
+      feel: ['easy', 'right', 'tough'].includes(b.feel) ? b.feel : null, note: txt(b.note, 300),
+      sets: Object.fromEntries(Object.entries(b.sets || {}).slice(0, 30).map(([k, w]) => [txt(k, 60), { name: txt(w.name, 60), sets: (w.sets || []).slice(0, 12).map((x) => ({ lb: Math.min(1500, Math.max(0, Number(x?.lb) || 0)), reps: num(x?.reps, 999), ok: !!x?.ok })) }])),
+    }),
+    food: async (me, d, b) => {
+      const it = (e) => ({ cal: num(e.cal, 20000), p: num(e.p, 2000), c: num(e.c, 2000), f: num(e.f, 2000) });
+      const old = await store.get(`food:${me.id}:${d}`); const oldBase = old?.base; let base = b.base ? { ...it(b.base), src: txt(b.base.src, 40), at: num(b.base.at, 9e15) } : null;
+      if (oldBase && oldBase.src !== 'Typed in' && oldBase.at > (base?.at || 0) && !b.clear) base = oldBase; // a phone sync that arrived meanwhile wins
+      await store.put(`food:${me.id}:${d}`, { base, entries: (b.entries || []).slice(0, 60).map((e) => ({ id: txt(e.id, 12), name: txt(e.name, 80), ...it(e) })) });
+    },
+    weight: async (me, d, b) => { const lb = Math.round((Number(b?.lb) || 0) * 10) / 10; if (lb >= 50 && lb <= 900) await store.put(`weight:${me.id}:${d}`, { lb }); else await store.del(`weight:${me.id}:${d}`); },
+    favs: async (me, _, b) => store.put('favs:' + me.id, (Array.isArray(b) ? b : []).slice(0, 60).map((e) => ({ id: txt(e.id, 12), name: txt(e.name, 80), cal: num(e.cal, 20000), p: num(e.p, 2000), c: num(e.c, 2000), f: num(e.f, 2000) }))),
+    me: async (me, _, b) => {
+      const t = { name: 40, platform: 10, age: 3, height: 6, weight: 5, experience: 60, goal: 1200, followUp: 800, limits: 500, lastCheckin: 10, gear: 300, dumbbells: 80, aimTweak: 10, tz: 60, syncVia: 10 };
+      for (const k in t) if (k in b) me[k] = txt(b[k], t[k]);
+      for (const k of ['sharing', 'onboarded', 'hideNumbers', 'hideWeight', 'tourDone']) if (k in b) me[k] = !!b[k];
+      if ('nudge' in b) me.nudge = { on: !!b.nudge?.on, hour: num(b.nudge?.hour, 23), cheers: b.nudge?.cheers !== false };
+      if ('hurts' in b) me.hurts = (b.hurts || []).slice(0, 12).map((h) => ({ id: txt(h.id, 12), area: txt(h.area, 20), date: DATE.test(h.date) ? h.date : iso(new Date()), asked: DATE.test(h.asked) ? h.asked : null }));
+      if ('aim' in b) me.aim = cleanAim(b.aim);
+      if ('minutes' in b) me.minutes = Math.min(120, Math.max(10, num(b.minutes, 120)));
+      if ('trainDays' in b) me.trainDays = (b.trainDays || []).filter((d) => /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/.test(d));
+      if ('equipment' in b) me.equipment = [...new Set([...(b.equipment || []), ...readGear(b.gear)])].filter((d) => GEAR_LABEL[d]);
+      if ('targets' in b) me.targets = b.targets && !targetBlock(me) ? shapeTargets(b.targets) : null;
+      if (targetBlock(me)) { me.targets = null; if (me.aim && ['lose', 'gain'].includes(me.aim.type)) me.aim = me.aim.steps ? { steps: me.aim.steps } : null; }
+      await store.put('user:' + me.id, me);
+    },
+  };
+  async function wipe(me) {
+    for (const p of ['plan', 'favs', 'chat', 'mem', 'react', 'note', 'seen', 'push', 'nudged']) await store.del(`${p}:${me.id}`);
+    for (const p of ['log', 'food', 'over', 'weight', 'move']) for (const { k } of await store.list(`${p}:${me.id}:`)) await store.del(`${p}:${me.id}:${k}`);
+    if (me.syncKey) await store.del('sync:' + me.syncKey);
+  }
+
+  // ---- coach ----
+  async function coachCtx(who, today, { withPartner } = {}) {
+    const { me, dk } = who;
+    const [plan, logs, food, mem] = await Promise.all([store.get('plan:' + me.id), store.list(`log:${me.id}:`, addDays(today, -21)), store.get(`food:${me.id}:${today}`), secret('mem:' + me.id, dk, [])]);
+    const weights = targetBlock(me) || me.hideWeight ? [] : await store.list(`weight:${me.id}:`, addDays(today, -60));
+    let partner = null;
+    if (withPartner && me.sharing) { const p = await partnerOf(me); if (p?.onboarded && p.sharing && p.targets) partner = { name: p.name, left: remaining(p.targets, await store.get(`food:${p.id}:${today}`)) }; }
+    const [move, foods] = await Promise.all([store.list(`move:${me.id}:`, addDays(today, -7)), store.list(`food:${me.id}:`, addDays(today, -15))]);
+    return { me, plan, logs, food, mem, today, partner, weights, move, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)])) };
+  }
+  async function askCoach(kind, ctx, contents) {
+    await limit('coach:' + ctx.me.id, 200, 1440);
+    try { const r = await ask(env, { system: systemFor(kind, ctx), contents, schema: SCHEMAS[kind] }); return r; } catch (e) {
+      if (e instanceof CoachError) { if (e.kind === 'badkey') await store.put('coachstatus', { s: 'badkey', at: Date.now() }); throw new Oops(503, e.message, { coach: e.kind }); }
+      throw e;
+    }
+  }
+  const image = (b) => { const m = /^data:(image\/(?:jpeg|png|webp));base64,([\w+/=]+)$/.exec(b || ''); if (b && (!m || m[2].length > 2.5e6)) throw new Oops(400, 'That photo didn’t work. Try another one.'); return m ? [{ inlineData: { mimeType: m[1], data: m[2] } }] : []; };
+  const says = (text, img) => [{ role: 'user', parts: [...image(img), { text }] }];
+  const meal = (m) => m && { name: txt(m.name, 80), cal: num(m.calories, 5000), p: num(m.protein, 500), c: num(m.carbs, 800), f: num(m.fat, 400) };
+
+  // Gemini's reading of what they said, checked, with our own reading filling any gaps
+  function factsFrom(g, text, today) {
+    const f = listen(text, today); if (!g) return f; if (g.age >= 13 && g.age < 100) f.age = String(g.age); if (g.height_inches >= 48 && g.height_inches < 90) f.height = `${Math.floor(g.height_inches / 12)}'${g.height_inches % 12}`; if (g.weight_lb >= 70 && g.weight_lb < 700) f.weight = String(g.weight_lb);
+    if (['Just starting out', 'Some experience', 'Experienced / train regularly'].includes(g.experience)) f.experience = g.experience; const d = readDays((g.training_days || []).join(' ')); if (d.length > 1) f.trainDays = d; if (g.minutes >= 10 && g.minutes <= 120) f.minutes = g.minutes;
+    const eq = (g.equipment || []).filter((k) => GEAR_LABEL[k]); if (eq.length) f.equipment = [...new Set([...eq, ...(f.equipment || [])])]; if (g.careful_with && !nothing(g.careful_with)) { const mine = f.limits || '', theirs = txt(g.careful_with, 300); const had = avoidGroups(theirs); f.limits = mine && ([...avoidGroups(mine)].some((x) => !had.has(x)) || careNote(mine) !== careNote(theirs)) ? txt(`${theirs}. ${mine}`, 300) : theirs; } if (g.goal) f.aim = { ...f.aim, ...aimFrom(g.goal) }; return f;
+  }
+  const aimFrom = (g) => ({ ...(g.pounds_per_week > 2 ? { rate: Math.min(20, g.pounds_per_week) } : {}), ...cleanAim({ type: g.type, rate: g.pounds_per_week, target: g.target_weight_lb, by: g.by_date, event: g.event, steps: g.daily_steps }) });
+  const coach = {
+    async intake(who, b, today) {
+      const ctx = await coachCtx(who, today);
+      const r = await askCoach('intake', ctx, says(txt(b.text, 1200) || 'Hi'));
+      return { reply: txt(r.reply, 500), question: r.question ? txt(r.question, 240) : null, facts: factsFrom(r.facts, b.text, today) };
+    },
+    async plan(who, b, today) {
+      const ctx = await coachCtx(who, today);
+      ctx.plan = withWeeks(ctx.plan, who.me); if (b.current) ctx.plan = cleanPlan(b.current);
+      const how = { first: 'Write my first week.', revise: `Change my week like this: ${txt(b.text, 800)}`, block: `I just finished a four-week block. It felt: ${txt(b.feel, 20)}. ${txt(b.text, 800)} Write week one of my next four weeks. The current plan shown is a sensible starting point: keep what is working, freshen a few moves, and stay near that difficulty.` }[b.mode] || 'Write my week.';
+      const plan = planFromModel(await askCoach('plan', ctx, says(how)), who.me, { lockDays: b.mode === 'first' });
+      if (!plan) throw new Oops(503, 'That week didn’t come through cleanly', { coach: 'garbled' });
+      return { plan };
+    },
+    async targets(who, b, today) {
+      const block = targetBlock(who.me); if (block) return { blocked: block };
+      const cur = shapeTargets(b.current || suggestTargets(who.me));
+      const r = await askCoach('targets', await coachCtx(who, today), says(`Current targets: ${JSON.stringify(cur)}. ${txt(b.text, 500)}`));
+      return { reply: txt(r.reply, 500), targets: shapeTargets(r.targets) };
+    },
+    async food(who, b, today) {
+      if (targetBlock(who.me)) throw new Oops(400, 'I’m keeping numbers out of this for you.');
+      const r = await askCoach('food', await coachCtx(who, today), says(txt(b.text, 600) || 'Here’s what I ate.', b.image));
+      return { items: (r.items || []).slice(0, 5).map((x) => ({ id: uid(), ...meal(x) })), note: txt(r.note, 200) };
+    },
+    async daily(who, b, today) {
+      const old = await store.get('note:' + who.me.id); if (old?.date === today) return { note: old.text };
+      const r = await askCoach('daily', await coachCtx(who, today), says('Write today’s note.'));
+      const text = txt(r.note, 260); await store.put('note:' + who.me.id, { date: today, text }); return { note: text };
+    },
+    async chat(who, b, today) {
+      const text = txt(b.text, 2000); if (!text && !b.image) throw new Oops(400, 'Say something first.');
+      const { me, dk } = who; const chat = await secret('chat:' + me.id, dk, []);
+      const shared = /dinner|partner|both of us|together|\bshare/i.test(text);
+      const ctx = await coachCtx(who, today, { withPartner: shared });
+      const past = chat.slice(-16).map((m) => ({ role: m.role === 'me' ? 'user' : 'model', parts: [{ text: m.role === 'me' ? m.text : JSON.stringify({ reply: m.text }) }] }));
+      while (past.length && past[0].role !== 'user') past.shift();
+      const r = await askCoach('chat', ctx, [...past, ...says(text || 'What do you think of this?', b.image)]);
+      const msg = { id: uid(), role: 'coach', text: txt(r.reply, 4000), at: Date.now() };
+      if (r.plan) msg.plan = planFromModel(r.plan, me) || undefined;
+      if (r.targets && !targetBlock(me)) msg.targets = shapeTargets(r.targets);
+      if (r.meal && !targetBlock(me)) msg.meal = { ...meal(r.meal), ingredients: (r.meal.ingredients || []).slice(0, 20).map((x) => txt(x, 100)), steps: (r.meal.steps || []).slice(0, 12).map((x) => txt(x, 300)) };
+      const act = r.actions || {}; const do_ = {};
+      if (act.weight_lb >= 50 && act.weight_lb < 900) do_.log_weight = act.weight_lb; if (act.ate?.length && !targetBlock(me)) do_.food = act.ate.slice(0, 5).map((x) => ({ id: uid(), ...meal(x) })); if (['short', 'rest'].includes(act.today)) do_.today = act.today; if (act.move_today_to) do_.move_to = act.move_today_to === 'tomorrow' ? 'tomorrow' : readDays(act.move_today_to)[0]; if (act.steps >= 100) do_.log_steps = num(act.steps, 99999);
+      if (act.careful_with) do_.limits = txt(act.careful_with, 300); for (const k in do_) if (!do_[k]) delete do_[k]; if (Object.keys(do_).length) msg.do = do_;
+      if (act.goal) { const aim = settleAim(aimFrom(act.goal), me, today); if (aim && aimText(aim)) { msg.aim = aim; if (aim.type && !targetBlock(me)) msg.targets = suggestTargets({ ...me, aim }); } }
+      const mine = { id: uid(), role: 'me', text: text || 'Photo', photo: !!b.image, at: Date.now() - 1 };
+      await keep('chat:' + me.id, dk, [...chat, mine, msg].slice(-200));
+      const fresh = (r.remember || []).map((x) => txt(x, 200)).filter(Boolean).slice(0, 3);
+      if (fresh.length) await keep('mem:' + me.id, dk, [...ctx.mem, ...fresh.filter((t) => !ctx.mem.some((m) => m.text === t)).map((t) => ({ id: uid(), text: t }))].slice(-40));
+      return { mine, msg };
+    },
+  };
+
+  // ---- the coach speaks first ----
+  async function pushTo(id, msg) { const list = (await store.get('push:' + id)) || []; const keep_ = []; let n = 0; for (const s of list) { let ok = true; try { ok = await send(store, env, s, msg); if (ok) n++; } catch (e) { console.warn('push failed', String(e).slice(0, 200)); } if (ok) keep_.push(s); } if (keep_.length !== list.length) await store.put('push:' + id, keep_); return n; }
+  async function tick(at = new Date()) { // runs every hour
+    const out = []; const h = await store.get('house'); for (const id of h?.users || []) {
+      const me = await store.get('user:' + id); if (!me?.nudge?.on) continue; const now = localNow(me.tz, at); if (now.hour !== me.nudge.hour || !((await store.get('push:' + id)) || []).length) continue; const obj = (l) => Object.fromEntries(l.map(({ k, v }) => [k, v]));
+      const [plan, logs, over, seen, sent] = await Promise.all([store.get('plan:' + id), store.list(`log:${id}:`, addDays(now.date, -90)), store.list(`over:${id}:`, addDays(now.date, -1)), store.get('seen:' + id), store.get('nudged:' + id)]);
+      const m = nudge({ me, plan: withWeeks(plan, me), logs: obj(logs), over: obj(over), opened: seen?.opened, sent: sent || [] }, now.date); if (!m) continue; if (await pushTo(id, { title: m.title, body: m.body, go: m.go })) { await store.put('nudged:' + id, [...(sent || []), { date: now.date, kind: m.kind }].slice(-30)); out.push({ id, ...m }); } }
+    return out;
+  }
+  // ---- routes ----
+  handle.tick = tick; return handle;
+  async function handle(req) {
+    const url = new URL(req.url); const path = url.pathname.replace(/^\/api\//, ''); const secure = url.protocol === 'https:'; const M = req.method;
+    try {
+      // Apple Shortcuts / Android automations post here with the person's own sync key.
+      if (path === 'health-sync' && M === 'POST') {
+        const key = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+        const link = key && (await store.get('sync:' + (await S.idOf(key))));
+        if (!link) { await limit('sync', 60, 10); throw new Oops(401, 'Sync key not recognised'); }
+        const u = await store.get('user:' + link.uid); let local; try { local = new Intl.DateTimeFormat('en-CA', { timeZone: u.tz || 'America/New_York' }).format(new Date()); } catch { local = iso(new Date()); }
+        const got = readHealth(await req.json().catch(() => ({})), local); const src = u.platform === 'android' ? 'Health Connect' : 'Apple Health'; const have = []; const back = addDays(local, -40), ahead = addDays(local, 1);
+        for (const [d, v] of Object.entries(got.days).filter(([d]) => d >= back && d <= ahead).slice(-41)) {
+          const w = got.workouts.filter((x) => x.date === d).map(({ date, ...x }) => x);
+          if (v.steps || v.active || v.exercise || v.dist || w.length) { // daily totals only ever climb, so a partial update can't undo a fuller one
+            const k = `move:${link.uid}:${d}`; const o = (await store.get(k)) || {}; const top = (key, hi) => Math.max(o.typed && key === 'steps' ? 0 : o[key] || 0, Math.min(hi, Math.round((v[key] || 0) * (key === 'dist' ? 10 : 1)) / (key === 'dist' ? 10 : 1)));
+            await store.put(k, { steps: v.steps ? top('steps', 99999) : o.steps || 0, active: top('active', 9999), exercise: top('exercise', 1440), dist: top('dist', 200), workouts: [...new Map([...(o.workouts || []), ...w].map((x) => [x.id, x])).values()].slice(-12), at: Date.now() }); have.push('move'); }
+          if (v.weight >= 50 && v.weight < 900 && !(await store.get(`weight:${link.uid}:${d}`))) { await store.put(`weight:${link.uid}:${d}`, { lb: Math.round(v.weight * 10) / 10 }); have.push('weight'); }
+          if (v.cal || v.p || v.c || v.f) { const k = `food:${link.uid}:${d}`; const old = (await store.get(k)) || { entries: [], base: null }; const base = { ...(old.base || { cal: 0, p: 0, c: 0, f: 0 }) }; for (const key of ['cal', 'p', 'c', 'f']) if (v[key]) base[key] = num(v[key], 20000); await store.put(k, { ...old, base: { ...base, src, at: Date.now() } }); have.push('food'); }
+        }
+        for (const x of got.workouts.filter((x) => !got.days[x.date] && x.date >= back && x.date <= ahead)) { const k = `move:${link.uid}:${x.date}`; const o = (await store.get(k)) || {}; const { date, ...w } = x; await store.put(k, { ...o, workouts: [...new Map([...(o.workouts || []), w].map((y) => [y.id, y])).values()].slice(-12), at: Date.now() }); have.push('move'); }
+        await store.put('seen:' + link.uid, { ...(await store.get('seen:' + link.uid)), at: Date.now() });
+        return json({ ok: true, saved: [...new Set(have)] });
+      }
+      if (M !== 'GET' && req.headers.get('x-coach') !== '1') throw new Oops(403, 'Not from the app');
+      const body = M === 'GET' ? {} : await req.json().catch(() => ({}));
+      const t = req.headers.get('x-today'); const now = iso(new Date());
+      const today = DATE.test(t) && t >= addDays(now, -2) && t <= addDays(now, 2) ? t : now;
+      const who = await whoami(req);
+
+      if (path === 'status') { const h = await store.get('house'); return json({ signedIn: !!who, claimed: !!h?.users.length, needsCode: !!env.SETUP_CODE }); }
+      if (path === 'start' && M === 'POST') {
+        await limit('start', 20, 60);
+        if (env.SETUP_CODE && S.tidy(body.code) !== S.tidy(env.SETUP_CODE)) throw new Oops(403, 'That setup code isn’t right.');
+        const id = uid() + uid();
+        const h = await store.get('house');
+        if (h?.users.length) throw new Oops(409, 'This coach already belongs to someone. Ask them for an invite link.');
+        if (h) await store.put('house', { users: [id] }); else if (!(await store.add('house', { users: [id] }))) throw new Oops(409, 'This coach already belongs to someone. Ask them for an invite link.');
+        await store.put('user:' + id, { id, sharing: true, onboarded: false, targets: null });
+        return json({ ok: true }, 200, await signIn(id, S.random(), secure));
+      }
+      if (path === 'join' && M === 'POST') {
+        await limit('join', 30, 60);
+        const k = 'invite:' + (await S.idOf(txt(body.token, 100))); const inv = await store.get(k);
+        if (!inv || inv.exp < Date.now()) throw new Oops(410, 'This invite has expired or was already used. Ask for a new one.');
+        const h = await store.get('house'); if (!h || h.users.length >= 2) throw new Oops(409, 'There are already two people here.');
+        if (who) throw new Oops(409, 'You’re already signed in on this phone. Send this link to your partner instead.');
+        if (!(await store.del(k))) throw new Oops(410, 'This invite was already used.');
+        const id = uid() + uid(); await store.put('house', { users: [...h.users, id] });
+        await store.put('user:' + id, { id, sharing: true, onboarded: false, targets: null });
+        return json({ ok: true }, 200, await signIn(id, S.random(), secure));
+      }
+      if (path === 'use-code' && M === 'POST') {
+        await limit('code', 20, 10);
+        const c = S.tidy(body.code); const k = (c.length > 10 ? 'rec:' : 'link:') + (await S.idOf(c)); const l = await store.get(k);
+        if (!l || (l.exp && l.exp < Date.now())) throw new Oops(410, 'That code didn’t match. Codes last 15 minutes, so you may need a new one.');
+        const dk = await S.unwrapKey(c, l.key); if (l.exp) await store.del(k);
+        return json({ ok: true }, 200, await signIn(l.uid, dk, secure));
+      }
+
+      if (!who) throw new Oops(401, 'Please sign in');
+      const { me, dk } = who;
+      if (path === 'state') return json(await stateOf(me, today));
+      const save = /^save\/(\w+)(?:\/(\d{4}-\d\d-\d\d))?$/.exec(path);
+      if (save && M === 'PUT') { const f = savers[save[1]]; if (!f || (['log', 'food', 'over', 'weight', 'move'].includes(save[1]) && !save[2])) throw new Oops(404, 'Nothing here'); await f(me, save[2], body.doc); return json({ ok: true }); }
+
+      if (path === 'react' && M === 'POST') {
+        const p = await partnerOf(me); if (!p?.sharing || !p.onboarded) throw new Oops(403, 'Sharing is off');
+        await limit('react:' + me.id, 30, 60);
+        await store.put('react:' + p.id, [{ id: uid(), from: me.name, text: txt(body.text, 80), at: Date.now() }, ...((await store.get('react:' + p.id)) || [])].slice(0, 5)); if (p.nudge?.on && p.nudge.cheers !== false) await pushTo(p.id, { title: me.name, body: txt(body.text, 80), go: 'today' }).catch(() => {}); return json({ ok: true });
+      }
+      if (path === 'push' && M === 'GET') return json({ key: (await keys(store)).pub, phones: ((await store.get('push:' + me.id)) || []).length });
+      if (path === 'push' && M === 'POST') { const s = body.sub; if (!okEndpoint(s?.endpoint) || !s.keys?.p256dh || !s.keys?.auth) throw new Oops(400, 'This browser can’t receive messages.'); const l = ((await store.get('push:' + me.id)) || []).filter((x) => x.endpoint !== s.endpoint); await store.put('push:' + me.id, [...l, { endpoint: txt(s.endpoint, 1000), keys: { p256dh: txt(s.keys.p256dh, 200), auth: txt(s.keys.auth, 60) } }].slice(-4)); return json({ ok: true }); }
+      if (path === 'push' && M === 'DELETE') { await store.del('push:' + me.id); return json({ ok: true }); }
+      if (path === 'push/test' && M === 'POST') { await limit('pushtest:' + me.id, 5, 60); return json({ sent: await pushTo(me.id, { title: `Hi ${me.name}`, body: 'This is where I’ll say hello. Nothing pushy, promise.', go: 'today' }) }); }
+      if (path === 'react' && M === 'DELETE') { await store.del('react:' + me.id); return json({ ok: true }); }
+      if (path === 'invite' && M === 'POST') {
+        const h = await store.get('house'); if (h.users.length >= 2) throw new Oops(409, 'Your partner is already here.');
+        const token = S.random(18); await store.put('invite:' + (await S.idOf(token)), { from: me.id, exp: Date.now() + 7 * 864e5 }); return json({ token });
+      }
+      if (path === 'link-code' && M === 'POST') { await limit('link:' + me.id, 10, 60); const c = S.code(6); await store.put('link:' + (await S.idOf(c)), { uid: me.id, exp: Date.now() + 9e5, key: await S.wrapKey(c, dk) }); return json({ code: c }); }
+      if (path === 'recovery' && M === 'POST') { for (const { k, v } of await store.list('rec:')) if (v.uid === me.id) await store.del('rec:' + k); const c = S.code(20); await store.put('rec:' + (await S.idOf(c)), { uid: me.id, key: await S.wrapKey(c, dk) }); return json({ code: c.replace(/(.{5})(?=.)/g, '$1-') }); }
+      if (path === 'sync-key' && M === 'POST') { if (me.syncKey) await store.del('sync:' + me.syncKey); const key = S.random(24); me.syncKey = await S.idOf(key); await store.put('sync:' + me.syncKey, { uid: me.id }); await store.put('user:' + me.id, me); return json({ key }); }
+      if (path === 'sign-out' && M === 'POST') { await store.del('sess:' + who.sid); return json({ ok: true }, 200, { 'set-cookie': 'coach=; Path=/; HttpOnly; Max-Age=0' }); }
+      if (path === 'reset' && M === 'POST') {
+        await wipe(me);
+        if (!body.leave) { await store.put('user:' + me.id, { id: me.id, sharing: true, onboarded: false, targets: null }); return json({ ok: true }); }
+        for (const p of ['sess', 'rec', 'link']) for (const { k, v } of await store.list(p + ':')) if (v.uid === me.id) await store.del(`${p}:${k}`);
+        for (const { k, v } of await store.list('invite:')) if (v.from === me.id) await store.del('invite:' + k);
+        for (const r of ['coach', 'react', 'link']) await store.del(`rate:${r}:${me.id}`);
+        const h = await store.get('house'); await store.put('house', { users: h.users.filter((u) => u !== me.id) }); await store.del('user:' + me.id);
+        return json({ ok: true }, 200, { 'set-cookie': 'coach=; Path=/; HttpOnly; Max-Age=0' });
+      }
+      if (path === 'coach/status') return json({ coach: await coachStatus(true) });
+      if (path === 'coach/history' && M === 'GET') return json({ chat: await secret('chat:' + me.id, dk, []), mem: await secret('mem:' + me.id, dk, []) });
+      if (path === 'coach/history' && M === 'DELETE') { await store.del('chat:' + me.id); return json({ ok: true }); }
+      if (path === 'coach/mem' && M === 'PUT') { await keep('mem:' + me.id, dk, (body.mem || []).slice(0, 40).map((m) => ({ id: txt(m.id, 12), text: txt(m.text, 200) }))); return json({ ok: true }); }
+      const c = /^coach\/(\w+)$/.exec(path); if (c && M === 'POST' && Object.hasOwn(coach, c[1])) return json(await coach[c[1]](who, body, today));
+      throw new Oops(404, 'Nothing here');
+    } catch (e) {
+      if (e instanceof Oops) return json({ error: e.message, ...e.extra }, e.status);
+      console.error(e.stack || e); return json({ error: 'Something went wrong on our side.' }, 500);
+    }
+  }
+}

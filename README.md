@@ -1,1 +1,106 @@
-# couple-coach
+# Coach
+
+A private coaching web app for two people. It opens from a link, installs to the home screen on iPhone and Android, and talks to Gemini through your own small server. There is no app store, no Apple developer account and no passwords.
+
+## Put it online (about 15 minutes, once)
+
+You need a computer with [Node.js](https://nodejs.org) 22 or newer, a free [Cloudflare](https://dash.cloudflare.com/sign-up) account, and your Gemini key.
+
+Unzip the folder. On Windows, open it in File Explorer, click the address bar, type `cmd` and press Enter. (Use that Command Prompt, since PowerShell often blocks npm.) On a Mac, open Terminal, type `cd ` and drag the folder in. Then run these one at a time:
+
+```
+npm install
+npx wrangler login        # opens your browser to sign in to Cloudflare
+npm run deploy            # creates the database, uploads the app, prints your web address
+npm run add-key           # asks for your Gemini key. Paste it and press Enter
+```
+
+The first deploy may ask you to pick a `workers.dev` name. That becomes part of your address, such as `https://couple-coach.yourname.workers.dev`.
+
+**Open the address straight away and do your own setup.** The first person to open it becomes the owner. After that, nobody can join without an invite from inside the app. To close even that short gap, run `npx wrangler secret put SETUP_CODE` and choose a code first.
+
+Then invite your partner from the Today screen. The link works once and lasts 7 days.
+
+### Or: all in the browser, with nothing to install
+
+Best if you can't install software, or the app will keep changing. After one setup, every change that reaches GitHub goes live by itself.
+
+1. **GitHub:** make a **private** repository called `couple-coach`, with a README ticked so it isn't empty. Choose Add file, Upload files. Unzip this folder and drag in the `src` folder, then commit. Upload again with everything else in the folder, then commit. (Two rounds, because GitHub takes a limited number of files at a time.)
+2. **Database:** in the Cloudflare dashboard, open Storage & databases, D1, and create a database called `couple-coach`. Copy its Database ID. Cloudflare's builder isn't allowed to create it for you.
+3. **Connect the two:** in GitHub, open `wrangler.jsonc`, click the pencil, and add the ID so the line reads as below. The ID is not a secret.
+   `"d1_databases": [{ "binding": "DB", "database_name": "couple-coach", "database_id": "PASTE-ID-HERE" }],`
+4. **Deploy:** in Cloudflare, Workers & Pages, Create application, GitHub, and pick the repository. Keep the name `couple-coach`. Build command: `npm run build`. Deploy command: `npx wrangler deploy`.
+5. **Open the address straight away** and do your own setup, so you are the owner.
+6. **Gemini key:** in the Worker's Settings, Variables and Secrets, add a **Secret** named `GEMINI_API_KEY`. Never put it in a GitHub file.
+
+When you upload a newer version, keep your own `database_id` line. Without it the app can't find your history.
+
+### Where the Gemini key goes
+
+Only into `npm run add-key`. It is stored as an encrypted secret on your Cloudflare server and never reaches either phone. You can also set it in the Cloudflare dashboard: Workers & Pages, couple-coach, Settings, Variables and Secrets, add a **Secret** named `GEMINI_API_KEY`.
+
+Without a key, everything works except live chat, photo and text food estimates, and personalised plans. The app says so and uses its built-in planner.
+
+To use another Gemini model, change `GEMINI_MODEL` in `wrangler.jsonc` and deploy again. If a model is retired, the server tries `gemini-3.5-flash-lite` next.
+
+### Put it on the phones
+
+- **iPhone:** open the address in Safari, tap Share, then Add to Home Screen.
+- **Android:** open it in Chrome, tap the menu, then Add to Home screen, Install.
+
+The app shows these steps after setup. If the installed copy asks for a sign-in, get a six-character code from the copy that's already signed in.
+
+**Each of you should make a backup key** (Settings, Phones and backup). There are no passwords, so it is the only way back in if a phone is lost.
+
+## Try it on your computer first
+
+```
+copy .dev.vars.example .dev.vars   # Mac: use cp. Then paste your key into .dev.vars
+npm install
+npm start                          # http://localhost:8787
+```
+
+Phones on the same Wi-Fi can open `http://YOUR-COMPUTER-IP:8787`. Installing to the home screen properly needs the online version. `npm test` runs the privacy and safety tests.
+
+## What is connected and what is not
+
+| Feature | Status |
+|---|---|
+| Separate accounts, plans, food, favorites, history | Working, stored in your Cloudflare D1 database |
+| Sharing switch | Enforced on the server. When off, the partner's phone is never sent the data |
+| Private coach chats | Working, and stored encrypted (see below) |
+| Gemini coach, plans, targets, meals, photo food estimates | Written to Google's documented format and tested against a stand-in. **Not yet run with a real key** |
+| 61 exercises with 3D demos and pictures | Working |
+| Starting weights, set-by-set logging, “last time” numbers | Working. Suggestions are light rules of thumb based on body weight and experience, then follow the log |
+| Progress charts: time, body weight, strength, calories | Working. Private to each person |
+| Works without signal | Working. Changes are saved on the phone and sent later |
+| Typed food totals and one-tap favorites | Working |
+| Goals in plain words | Working. "Lose half a pound a week" becomes calorie targets, a pace line on the weight chart, and small suggested adjustments from real weigh-ins. Pace is capped, and it never goes under 1,400 calories |
+| Apple Watch steps, exercise minutes, workouts | The receiving side is built and tested with sample data. **Not yet tested with a real iPhone.** Websites can't read Apple Health, so her iPhone passes it along using either the Health Auto Export app (automatic sending is a paid feature) or a free Apple Shortcut. Steps are in the app under Settings, Apple Watch and Health |
+| Android Health Connect | **Not available to websites.** Type totals in, or use an automation app that can post to the same address |
+| Four-week plan | Working. Fixed rules, not the AI, decide how each week grows. Check-ins change the weeks ahead, and time away brings an easier week |
+| Rest timer sounds | Working: ticks, a chime, and an optional spoken next set. Choose in Settings, Workout sounds, or tap the rest timer. iPhones mute website sounds in silent mode unless "Play even on silent" is on, which pauses music. **Not yet heard on a real iPhone** |
+| "This hurts" button | Working. Stops, says when to get help, swaps moves that load the sore spot, asks again in a few days, and brings the old moves back lighter |
+| Messages from the coach | Built, and the encryption checked against a second library. **Not yet delivered to a real phone.** Off until each person turns it on in Settings. At most one a day and four in seven days. On iPhone the app must be on the home screen first (iOS 16.4 or later). `npm run deploy` also sets up the hourly job that sends them |
+
+## Where the training advice comes from
+
+Settings, Help and account, Where my advice comes from, lists the sources, and "Why this?" links appear beside moves, weights, plans and food numbers. The two-strength-days minimum, sets, rep-before-weight rule, weekly cardio goal, step goal, protein and time-off advice follow published guidance or trials. First weights, the calorie estimate and the exact size of each weekly step are cautious rules of thumb. **No trainer, dietitian or doctor has reviewed this app.**
+
+## Privacy, plainly
+
+- Neither partner can see the other's coach chats, body weight, goal, watch data, weights lifted, workout feelings, health notes, sore spots, coach messages or food item names in the app.
+- Chats and what Coach remembers are encrypted with a key that only that person's signed-in phone can unlock. Looking in the database won't show them.
+- Goals, health notes, weigh-ins, watch data and workout notes are stored unencrypted, so whoever owns the Cloudflare account could read those there. That person could also, with effort, change the server's code.
+- Phone notifications travel encrypted through Apple's or Google's delivery service and never mention weight, food or health.
+- Messages to Coach, plus the profile details needed to answer, are sent to Google's Gemini.
+
+This is a coaching aid, not medical advice. It never suggests under 1,400 calories a day, and leaves calorie numbers out entirely for anyone under 18, pregnant, breastfeeding, or who mentions an eating disorder.
+
+## Finding your way around the code
+
+- `shared/` exercise library and planning rules, used by both app and server
+- `server/` accounts, privacy rules, Gemini proxy
+- `src/` the app; `src/poses.js` holds every exercise animation
+- `tools/` redraws the exercise pictures after an animation changes
+- `test/` automated tests, including a stand-in for Gemini

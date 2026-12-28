@@ -1,0 +1,6 @@
+<body style="margin:0"><canvas id="c" style="width:192px;height:192px"></canvas><script type="module">
+import { mountFigure } from '/src/figure.js'; import { POSES } from '/src/poses.js'; import { LIBRARY, kindOfEx } from '/shared/library.js';
+window.list = [...new Set(LIBRARY.map((x) => x.a))];
+window.shot = (a) => { const old = document.getElementById('c'); const c = old.cloneNode(); old.replaceWith(c); const kind = kindOfEx({ lib: LIBRARY.find((x) => x.a === a).id }); const f = mountFigure(c, a, { still: true, kind, zoom: 1.08 }); const P = POSES[a]; f.show(P.loop ? 0.27 : P.fn ? 0.12 : ['pullup', 'curl', 'bridge', 'press', 'swing', 'lateral', 'kbdeadlift', 'armraise', 'hipflexor'].includes(a) ? 0.499 : ['stretch'].includes(a) ? 0.25 : 0.44); const u = c.toDataURL('image/png'); f.destroy(); return u; };
+window.ready = 1;
+</script>
