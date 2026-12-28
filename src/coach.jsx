@@ -7,6 +7,7 @@ import { api, coachOn, dayFor, get, local, DEMO, save, set, toast, today, useSto
 import { uid } from '../shared/library.js';
 import { Weeks } from './month.jsx';
 import { adjust, buildWeeks, clampWeek, nextBlock, weekIndex } from '../shared/block.js';
+import { Coachy } from './clay.jsx';
 import { carryOut } from './doit.js';
 import { nextUp, openers, prompts, weekLine } from './prompts.jsx';
 import { careNote, readLimits } from '../shared/limits.js';
@@ -61,14 +62,14 @@ export default function Coach() {
   const chips = [...prompts(s), ...(on && share ? [{ label: 'Dinner for both of us', text: `Suggest one dinner for me and ${data.partner.name} together, with a portion for each of us.` }] : [])]; const tap = (p) => (p.sheet ? set({ sheet: p.sheet }) : p.draft ? setDraft(p.draft) : send(p.text));
   return (
     <div className="flex h-[calc(100dvh-5.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col">
-      <header className="space-y-3 pb-3 pt-3"><div className="flex items-center gap-3.5"><CoachMark size={56} /><div className="min-w-0 flex-1"><h1 className="text-[26px] font-bold leading-tight">Your coach</h1><p className="flex items-center gap-1.5 text-[14px] text-dusk-300"><Lock size={13} />Only you can see this chat</p></div>{!on && <span className="flex items-center gap-1.5 text-[14px] text-dusk-300"><i className="size-2 rounded-full bg-amber-300" />Offline</span>}</div>
+      <header className="space-y-3 pb-3 pt-3"><div className="flex items-center gap-3.5"><Coachy mood={busy ? 'think' : 'idle'} size={78} className="-my-2 -ml-1" /><div className="min-w-0 flex-1"><h1 className="text-[26px] font-bold leading-tight">Your coach</h1><p className="flex items-center gap-1.5 text-[14px] text-dusk-300"><Lock size={13} />Only you can see this chat</p></div>{!on && <span className="flex items-center gap-1.5 text-[14px] text-dusk-300"><i className="size-2 rounded-full bg-amber-300" />Offline</span>}</div>
         <button type="button" onClick={() => set({ sheet: { kind: 'gameplan' } })} className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-dusk-100 px-4 py-2 text-left text-dusk-950"><span className="min-w-0 flex-1"><span className="block text-[16px] font-semibold">{weekLine(data)}</span><span className="block truncate text-[14px] text-dusk-800">{up ? `Next: ${up.day.title}, ${up.when}` : 'Nothing left this week. Nice.'}</span></span><ChevronRight size={20} className="shrink-0" /></button></header>
       {!on && <p role="status" className="mb-2 rounded-2xl bg-amber-400/10 px-4 py-3 text-[15px] leading-relaxed text-amber-100">{offlineWhy(s)}</p>}
       <div className="-mx-4 flex-1 space-y-5 overflow-y-auto px-4 py-2" aria-live="polite">
         <Bubble><Text>{`Hi ${data.me.name}. Just talk to me like a person. “I weighed 160 today.” “I had tacos for lunch.” “Can we do this tomorrow?” I’ll take care of it.`}</Text></Bubble>
         {fresh && <div className="space-y-2">{(on ? openers(s) : chips).map((p) => <button type="button" key={p.label} disabled={busy} onClick={() => tap(p)} className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-edge px-4 py-2 text-left text-[16px] font-medium active:bg-soft"><span className="flex-1">{p.label}</span><ChevronRight size={19} className="shrink-0 text-glow-300" /></button>)}</div>}
         {all.map((m) => (m.role === 'me' ? <Bubble key={m.id} who="me">{m.photo && <span className="mb-0.5 flex items-center gap-1.5 text-[13px] text-dusk-500"><Camera size={14} />Photo</span>}{m.text}</Bubble> : <div key={m.id} ref={m === all.at(-1) ? lastSaid : null} className="scroll-mt-3"><Bubble><Text>{m.text}</Text></Bubble><Extras m={m} data={data} /></div>))}
-        {busy && <div className="text-dusk-400"><Dots /></div>}<div ref={end} />
+        {busy && <div className="flex items-end gap-2 text-dusk-300"><CoachMark size={34} /><span className="rounded-3xl rounded-bl-md bg-card px-4 py-2.5"><Dots /></span></div>}<div ref={end} />
       </div>
       <div className="space-y-2.5 pt-2">{!fresh && <div className="no-bar -mx-4 flex gap-2 overflow-x-auto px-4 [@media(hover:hover)_and_(pointer:fine)]:flex-wrap">{chips.map((p) => <Chip key={p.label} disabled={busy} className="shrink-0 !min-h-10 !px-3.5 !py-1.5 !text-[14px]" onClick={() => tap(p)}>{p.label}</Chip>)}</div>}
         {photo && <div className="flex items-center gap-2"><img src={photo} alt="Attached" className="size-14 rounded-xl object-cover" /><button type="button" aria-label="Remove photo" className="grid size-11 place-items-center text-dusk-400" onClick={() => setPhoto(null)}><X size={18} /></button></div>}

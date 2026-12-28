@@ -1,15 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { CalendarDays, ChartNoAxesColumn, Home, MessageCircle, Settings as Cog, Sparkles, WifiOff } from 'lucide-react';
+import { WifiOff } from 'lucide-react';
 import './app.css';
 import { Btn, CoachMark, Dots, Sheet, cx } from './ui.jsx';
 import { DEMO, api, boot, flush, local, pending, refresh, set, toast, today, useStore } from './store.js';
-import Onboarding from './onboarding.jsx'; import Today from './today.jsx'; import Week, { AddSheet, DaySheet } from './week.jsx'; import Coach, { CheckIn, loadPlan } from './coach.jsx'; import Player from './player.jsx'; import Food from './food.jsx'; import Progress, { Weigh } from './progress.jsx'; import { ExSheet } from './exercise.jsx'; import { Steps, WatchSheet } from './movement.jsx'; import { Hurt } from './hurt.jsx'; import { keepSafe } from './protect.js'; import { GamePlan } from './prompts.jsx'; import { SoundSheet } from './soundsheet.jsx';
+import Onboarding from './onboarding.jsx'; import Today from './today.jsx'; import Week, { AddSheet, DaySheet } from './week.jsx'; import Coach, { CheckIn, loadPlan } from './coach.jsx'; import Player from './player.jsx'; import Food from './food.jsx'; import Progress, { Weigh } from './progress.jsx'; import { ExSheet } from './exercise.jsx'; import { Steps, WatchSheet } from './movement.jsx'; import { Hurt } from './hurt.jsx'; import { Icon } from './clay.jsx'; import { MedalShow, checkMedals } from './medals.jsx'; import { keepSafe } from './protect.js'; import { GamePlan } from './prompts.jsx'; import { SoundSheet } from './soundsheet.jsx';
 import { Hello } from './hello.jsx'; import { Sources } from './why.jsx'; import { Weeks } from './month.jsx'; import { buildWeeks } from '../shared/block.js';
 import Settings, { About, Apps, Help, Phones, Privacy, Confirm, Device, Install, Invite, Memory, Sync, Targets, installed } from './settings.jsx';
 import { buildPlan } from '../shared/planner.js';
 
-const TABS = [['today', 'Today', Home], ['week', 'Workouts', CalendarDays], ['coach', 'Coach', MessageCircle], ['progress', 'Progress', ChartNoAxesColumn], ['settings', 'Settings', Cog]];
+const TABS = [['today', 'Today', 'home'], ['week', 'Workouts', 'moves'], ['coach', 'Coach'], ['progress', 'Progress', 'bars'], ['settings', 'Settings', 'gear']];
 function SignIn() {
   const [c, setC] = useState(''); const [busy, setBusy] = useState(false);
   const go = async (e) => { e.preventDefault(); setBusy(true); try { await api('POST', 'use-code', { code: c }); await boot(); } catch (x) { toast(x.message); } setBusy(false); };
@@ -30,6 +30,7 @@ function App() {
   useEffect(() => { const go = (g) => { if (['today', 'coach', 'week'].includes(g)) set({ tab: g }); }; if (/^#(today|coach|week)$/.test(location.hash)) { go(location.hash.slice(1)); history.replaceState(null, '', '/'); } navigator.serviceWorker?.addEventListener?.('message', (e) => go(e.data?.go)); boot(); let day = today(); const wake = () => { if (document.hidden) return; if (today() !== day) { day = today(); tick((n) => n + 1); } if (['app'].includes(useStoreNow().phase)) refresh(); }; document.addEventListener('visibilitychange', wake); window.addEventListener('online', wake); const i = setInterval(wake, 90000); return () => { document.removeEventListener('visibilitychange', wake); window.removeEventListener('online', wake); clearInterval(i); }; }, []);
   useEffect(() => { window.scrollTo(0, 0); }, [s.tab]);
   useEffect(() => { if (s.phase === 'app' && !s.sheet && !s.player) { const r = keepSafe(); if (r) set({ kept: r }); } }, [s.phase, !!s.sheet, !!s.player, s.data?.me.limits]);
+  useEffect(() => { if (s.phase === 'app' && !s.sheet && !s.player) checkMedals(); }, [s.phase, !!s.sheet, !!s.player, s.data?.logs, s.data?.foodDays]);
   const Tab = { today: Today, week: Week, coach: Coach, progress: Progress, settings: Settings }[s.tab];
   return <>
     {s.phase === 'loading' && <div className="grid min-h-dvh place-items-center text-dusk-500"><Dots /></div>}
@@ -38,10 +39,11 @@ function App() {
     {s.phase === 'onboard' && <Onboarding />}
     {s.phase === 'app' && s.data && <div className="mx-auto min-h-dvh max-w-[480px] bg-ink pt-[env(safe-area-inset-top)]">
       <main className={cx('px-4', s.tab !== 'coach' && 'pb-[calc(6.5rem+env(safe-area-inset-bottom))]')}>{!s.online && s.tab !== 'coach' && <p role="status" className="flex items-center gap-2 pt-3 text-[14px] text-amber-200"><WifiOff size={16} />Offline. {pending() ? 'Your changes are saved here and will sync.' : 'You can keep going.'}</p>}<Tab /></main>
-      <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto grid max-w-[480px] grid-cols-5 bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">{TABS.map(([id, l, I]) => <button type="button" key={id} aria-current={s.tab === id ? 'page' : undefined} onClick={() => set({ tab: id, ...(id === 'week' && s.tab !== 'week' ? { viewing: false, weekDay: null } : {}) })} className={cx('flex h-[68px] flex-col items-center justify-center gap-1 text-[12px] font-medium', s.tab === id ? 'text-glow-300' : 'text-dusk-400')}>{id === 'coach' ? <span className={cx('grid place-items-center rounded-full bg-glow-400 text-dusk-950', s.tab === id ? 'size-10' : '-mt-7 size-[58px] ring-[5px] ring-ink')}><Sparkles size={s.tab === id ? 21 : 27} strokeWidth={2.1} /></span> : <I size={23} strokeWidth={s.tab === id ? 2.3 : 1.9} />}{l}</button>)}</nav>
+      <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto grid max-w-[480px] grid-cols-5 bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">{TABS.map(([id, l, I]) => <button type="button" key={id} aria-current={s.tab === id ? 'page' : undefined} onClick={() => set({ tab: id, ...(id === 'week' && s.tab !== 'week' ? { viewing: false, weekDay: null } : {}) })} className={cx('flex h-[68px] flex-col items-center justify-center gap-1 text-[12px] font-medium', s.tab === id ? 'text-glow-300' : 'text-dusk-400')}>{id === 'coach' ? <span className={cx('grid place-items-center rounded-full', s.tab === id ? 'navpop' : '-mt-8 ring-[5px] ring-ink')}><CoachMark size={s.tab === id ? 42 : 64} /></span> : <Icon key={s.tab === id} name={I} size={29} className={s.tab === id ? 'navpop' : 'opacity-80 saturate-[.7]'} />}{l}</button>)}</nav>
       {s.player && <Player date={s.player} />}
     </div>}
     <Sheets />
+    {s.phase === 'app' && !s.sheet && !s.player && <MedalShow />}
     {s.toast && <div role="status" className="rise pointer-events-none fixed inset-x-0 top-[calc(0.75rem+env(safe-area-inset-top))] z-[60] flex justify-center px-4"><div className="pointer-events-auto flex min-h-12 items-center gap-1 rounded-2xl bg-dusk-100 px-4 text-[15px] font-medium text-dusk-950 shadow-xl">{s.toast.msg}{s.toast.undo && <button type="button" className="-mr-2 min-h-12 px-3 font-semibold text-glow-800" onClick={() => { s.toast.undo(); set({ toast: null }); }}>Undo</button>}</div></div>}
   </>;
 }

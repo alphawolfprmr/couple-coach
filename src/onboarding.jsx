@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUp, ChevronLeft, Pencil } from 'lucide-react';
-import { Btn, Chip, CoachMark, Dots, Text, cx } from './ui.jsx';
+import { Coachy } from './clay.jsx';
+import { Btn, Chip, Dots, Text, cx } from './ui.jsx';
 import { DEMO, api, get, local, refresh, save, set, today, toast, useStore } from './store.js';
 import GearPicker, { gearText } from './gear.jsx';
 import { GEAR_LABEL, readGear } from '../shared/gear.js';
@@ -107,7 +108,7 @@ export default function Onboarding() {
         <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-dusk-800" role="progressbar" aria-label="Setup progress" aria-valuenow={at + 1} aria-valuemax={STEPS.length}><div className="h-full rounded-full bg-glow-400 transition-[width] duration-500" style={{ width: `${((at + 1) / STEPS.length) * 100}%` }} /></div><span className="w-11" />
       </header>
       <div className="flex-1 space-y-4 overflow-y-auto px-5 pb-4" aria-live="polite">
-        <div className="flex items-center gap-3 pt-1"><CoachMark size={44} />{DEMO && <p className="text-[14px] leading-snug text-dusk-400">Preview. Nothing is saved, and Gemini isn’t connected, so replies here are built in.</p>}</div>
+        <div className="flex items-center gap-3 pt-1"><Coachy mood={busy ? 'think' : step === 'name' ? 'wave' : step === 'plan' ? 'cheer' : 'idle'} size={step === 'name' ? 150 : 84} />{DEMO && <p className="text-[14px] leading-snug text-dusk-400">Preview. Nothing is saved, and Gemini isn’t connected, so replies here are built in.</p>}</div>
         {s.log.map((m, i) => <Bubble key={i} who={m.who}><Text>{m.text}</Text></Bubble>)}
         {busy && <div className="rise flex items-center gap-3 text-[15px] text-dusk-400"><Dots />{busy === 'plan' && 'Fitting this to your week. It can take up to half a minute.'}</div>}
         {step === 'check' && <div className="rise divide-y divide-edge rounded-3xl bg-card px-4">{[

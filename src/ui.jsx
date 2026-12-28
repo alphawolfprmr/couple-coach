@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Pause, Play, Minus, Plus, Sparkles } from 'lucide-react';
+import { X, Pause, Play, Minus, Plus } from 'lucide-react';
 import { BY_ID, matchByName, detail, kindOfEx } from '../shared/library.js';
 import { DAYS } from '../shared/planner.js';
+import { Face } from './clay.jsx';
 export const cx = (...a) => a.filter(Boolean).join(' ');
 
 const KIND = { main: 'bg-glow-400 text-dusk-950 active:bg-glow-300 font-semibold', dark: 'bg-dusk-950 text-dusk-100 active:bg-ink font-semibold', soft: 'bg-soft text-dusk-100 border border-edge active:bg-dusk-800 font-medium', white: 'bg-dusk-100 text-dusk-950 active:bg-white font-semibold', bare: 'text-dusk-400 active:text-dusk-100 font-medium', warn: 'bg-soft text-rose-300 border border-edge font-medium' };
@@ -9,7 +10,7 @@ export const Btn = ({ kind = 'soft', className, busy, children, disabled, ...p }
 export const Card = ({ className, children, ...p }) => <section className={cx('rounded-[28px] bg-card p-4', className)} {...p}>{children}</section>;
 export const Chip = ({ on, children, className, ...p }) => <button type="button" aria-pressed={on} className={cx('min-h-11 rounded-full border px-4 py-2 text-[15px] transition-colors', on ? 'border-glow-400 bg-glow-400/15 text-glow-200' : 'border-dusk-700 bg-soft text-dusk-200 active:bg-dusk-800', className)} {...p}>{children}</button>;
 export const Dots = () => <span className="inline-flex gap-1 py-1" role="status" aria-label="One moment">{[0, 1, 2].map((i) => <i key={i} className="dot size-1.5 rounded-full bg-current" style={{ animationDelay: `${i * 0.18}s` }} />)}</span>;
-export const CoachMark = ({ size = 36 }) => <span className="grid shrink-0 place-items-center rounded-full bg-glow-400 text-dusk-950" style={{ width: size, height: size }}><Sparkles size={size * 0.5} strokeWidth={2.2} /></span>;
+export { CoachMark } from './clay.jsx';
 export const Text = ({ children }) => String(children || '').split(/\n{2,}/).map((para, i) => <p key={i} className={i ? 'mt-2.5' : ''}>{para.split(/(\*\*[^*]+\*\*)/).map((t, j) => (t.startsWith('**') && t.endsWith('**') ? <strong key={j} className="font-semibold text-white">{t.slice(2, -2)}</strong> : <span key={j} className="whitespace-pre-line">{t}</span>))}</p>);
 
 export function Sheet({ title, onClose, children, foot }) {
@@ -77,7 +78,7 @@ export function Cues({ ex, open }) {
   return (
     <div className="space-y-3 text-[15px] leading-relaxed text-dusk-300">
       {own && <p className="text-[13px] text-dusk-400">Closest match in the library: {x.n}</p>}
-      {ex.note && <p className="flex gap-2.5 rounded-2xl bg-soft px-3.5 py-2.5 text-dusk-100"><Sparkles size={17} className="mt-1 shrink-0 text-glow-300" />{ex.note}</p>}
+      {ex.note && <p className="flex gap-2.5 rounded-2xl bg-soft px-3.5 py-2.5 text-dusk-100"><Face size={26} />{ex.note}</p>}
       <ol className="space-y-1.5">{x.cue.map((t, i) => <li key={i} className="flex gap-3"><span className="w-3 shrink-0 font-semibold tabular-nums text-glow-300">{i + 1}</span>{t}</li>)}</ol>
       {open !== false && <p className="text-dusk-400"><span className="font-medium text-dusk-200">You’ll feel it in:</span> {x.feel.toLowerCase()}. {x.watch}</p>}
     </div>

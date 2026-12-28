@@ -19,6 +19,8 @@ function note(freq, at, len, vol) {
 const play = (notes) => { if (pref.kind === 'off') return; try { unlock(); notes.forEach((n) => note(...n)); } catch { /* fine */ } };
 export const hush = () => { try { speechSynthesis.cancel(); } catch { /* fine */ } };
 export function say(text) { if (pref.kind !== 'voice' || !canTalk() || !text) return; hush(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = 1; setTimeout(() => speechSynthesis.speak(u), 550); }
+export const hit = (n = 0) => { const f = [523, 587, 659, 784, 880][Math.min(4, n)]; play([[f, 0, 0.16, 0.26], [f * 1.5, 0.07, 0.3, 0.2]]); }; // a set done: a little higher each time
+export const fanfare = () => play([[523, 0, 0.25, 0.3], [659, 0.12, 0.25, 0.3], [784, 0.24, 0.25, 0.32], [1047, 0.38, 0.9, 0.38]]);
 export const tick = () => play([[523, 0, 0.12, 0.16]]);
 export const goCue = (text) => { play([[659, 0, 0.3, 0.35], [988, 0.16, 0.65, 0.4]]); navigator.vibrate?.([120, 80, 200]); say(text); }; // rises: time to move
 export const doneCue = (text) => { play([[784, 0, 0.3, 0.35], [523, 0.18, 0.65, 0.4]]); navigator.vibrate?.(250); say(text); }; // falls: you can stop

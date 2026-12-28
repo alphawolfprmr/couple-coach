@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { AlertTriangle, Check } from 'lucide-react';
 import { Btn, Card, Chip, Sheet } from './ui.jsx';
 import { dayFor, get, logFor, save, set, toast, today, useStore } from './store.js';
+import { Coachy } from './clay.jsx';
 import { AREAS, protect, soreLine } from './protect.js';
 import { comeBack } from '../shared/block.js';
 import { REST, addDays, daysBetween } from '../shared/planner.js';
@@ -24,5 +25,5 @@ export const needsFollow = (me, t) => (me.hurts || []).find((x) => daysBetween(x
 export function Follow() { // a few days later
   const { data } = useStore(); const { me } = data; const t = today(); const h = needsFollow(me, t); if (!h) return null; const old = me.hurts; const days = daysBetween(h.date, t);
   const better = () => { const limits = (me.limits || '').split('. ').filter((x) => x !== soreLine(h.area)).join('. '); const next = { ...me, limits }; const plan = data.plan, r = comeBack(plan, t, next); save.me({ limits, hurts: old.filter((x) => x.id !== h.id) }); save.plan(r.plan); toast(r.back.length ? `Glad to hear it. ${r.back.slice(0, 2).join(' and ')} ${r.back.length > 1 ? 'are' : 'is'} back, a little lighter.` : `Glad to hear it. I’ll stop avoiding your ${h.area}.`, () => { save.plan(plan); save.me({ limits: me.limits, hurts: old }); }); };
-  return <Card className="space-y-3 !bg-strength text-dusk-950"><div><h2 className="text-xl font-bold">How’s your {h.area}?</h2>{days >= 7 && <p className="mt-0.5 text-[15px] leading-snug">It’s been {days} days. If it isn’t clearly better, this is the time to have a doctor or physical therapist look at it.</p>}</div><div className="grid grid-cols-2 gap-2"><Btn kind="dark" onClick={better}>All better</Btn><Btn kind="dark" onClick={() => { save.me({ hurts: old.map((x) => (x.id === h.id ? { ...x, asked: t } : x)) }); toast(days >= 7 ? 'Please get it checked. I’ll keep avoiding it.' : 'Okay. I’ll keep leaving it alone.'); }}>Still sore</Btn></div></Card>;
+  return <Card className="space-y-3 !bg-strength text-dusk-950"><div><h2 className="flex items-center gap-2 text-xl font-bold"><Coachy mood="care" size={64} className="-my-2 -ml-2" />How’s your {h.area}?</h2>{days >= 7 && <p className="mt-0.5 text-[15px] leading-snug">It’s been {days} days. If it isn’t clearly better, this is the time to have a doctor or physical therapist look at it.</p>}</div><div className="grid grid-cols-2 gap-2"><Btn kind="dark" onClick={better}>All better</Btn><Btn kind="dark" onClick={() => { save.me({ hurts: old.map((x) => (x.id === h.id ? { ...x, asked: t } : x)) }); toast(days >= 7 ? 'Please get it checked. I’ll keep avoiding it.' : 'Okay. I’ll keep leaving it alone.'); }}>Still sore</Btn></div></Card>;
 }

@@ -38,3 +38,24 @@
 .timesup { animation: timesup .8s ease-in-out 2; }
 @keyframes timesup { 50% { background-color: var(--color-glow-400); } }
 @media (prefers-reduced-motion: reduce) { .timesup { animation: none; outline: 3px solid var(--color-glow-400); outline-offset: -3px; } }
+
+/* the coach */
+.coachy .body { transform-origin: 50% 96%; animation: breathe 3.4s ease-in-out infinite; } .coachy .two { opacity: 0; }
+@keyframes breathe { 50% { transform: scale(1.018, .982); } }
+.is-idle .two { animation: blink2 4.6s infinite; } @keyframes blink2 { 0%, 94% { opacity: 0; } 95%, 98% { opacity: 1; } 99%, 100% { opacity: 0; } }
+.is-wave .two { animation: flip .56s steps(1) 6; } .is-wave .one { animation: flop .56s steps(1) 6; } @keyframes flip { 50% { opacity: 1; } } @keyframes flop { 50% { opacity: 0; } }
+.is-cheer .body { animation: hop .56s cubic-bezier(.3,0,.4,1) 7; } .is-cheer .two { animation: cheer2 .56s steps(1) 7; } .is-cheer .one { animation: cheer1 .56s steps(1) 7; }
+@keyframes hop { 0%, 100% { transform: scale(1.06, .92); } 22% { transform: translateY(-9%) scale(.96, 1.05); } 48% { transform: translateY(-15%); } 80% { transform: translateY(-3%) scale(.98, 1.03); } }
+@keyframes cheer2 { 0%, 76% { opacity: 1; } 16% { opacity: 0; } } @keyframes cheer1 { 0%, 76% { opacity: 0; } 16% { opacity: 1; } }
+.is-think .body { animation: sway 2.6s ease-in-out infinite; } @keyframes sway { 50% { transform: rotate(3.5deg); } }
+.is-lift .body { animation: lift 1.5s ease-in-out infinite; } @keyframes lift { 45% { transform: scale(1.035, .95) rotate(-1.5deg); } 70% { transform: scale(.985, 1.025); } }
+.is-eat .body { animation: munch .5s ease-in-out 8; } @keyframes munch { 50% { transform: scale(1.03, .96); } }
+.is-rest .body { animation-duration: 5s; } .zz { position: absolute; right: 8%; top: 4%; font: 700 1rem var(--font-head); color: #6d5fa8; opacity: 0; animation: zz 5s ease-out infinite; } .zz2 { animation-delay: 1.3s; font-size: .8rem; }
+@keyframes zz { 10% { opacity: 0; transform: translate(-30%, 40%) scale(.6); } 30% { opacity: .9; } 70%, 100% { opacity: 0; transform: translate(70%, -90%) scale(1.25); } }
+.popin { animation: popin .5s cubic-bezier(.2,1.5,.4,1) backwards; } @keyframes popin { from { transform: scale(.3) translateY(30%); opacity: 0; } }
+.navpop { animation: navpop .42s cubic-bezier(.3,1.6,.5,1); } @keyframes navpop { 0% { transform: scale(.75) rotate(-9deg); } 55% { transform: scale(1.16) rotate(5deg); } }
+.movedone { animation: movedone 1.5s cubic-bezier(.2,.9,.3,1) both; } @keyframes movedone { 0% { transform: translateY(120%); } 22%, 78% { transform: none; } 100% { transform: translateY(130%); } }
+.medal-in { animation: medalin .95s cubic-bezier(.2,1.1,.35,1) both; } @keyframes medalin { from { transform: perspective(700px) translateY(-60%) rotateY(560deg) scale(.35); opacity: 0; } 25% { opacity: 1; } to { transform: perspective(700px); } }
+.fillup { transition: width 1s cubic-bezier(.25,1.2,.4,1) .25s; }
+button:not(:disabled):active { transform: scale(.975); } button { transition: transform .12s; }
+@media (prefers-reduced-motion: reduce) { .coachy *, .popin, .navpop, .medal-in, .movedone { animation: none !important; } .fillup { transition: none; } }

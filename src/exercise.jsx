@@ -1,10 +1,12 @@
 // One exercise, everywhere it appears: the row, the set log, and the full how-to sheet.
 import React, { useState } from 'react';
-import { Sparkles, Check, ChevronRight, Clock, Dumbbell, HeartCrack, Trash2 } from 'lucide-react';
+import { Check, ChevronRight, Clock, HeartCrack, Trash2 } from 'lucide-react';
 import { Btn, Chip, Cues, Demo, DoseEditor, Pic, Sheet, cx } from './ui.jsx';
 import { dayFor, editDay, logFor, set, setNow, toast, toggleDone, today, useStore, writeSet } from './store.js';
 import { BY_ID, alternatives, detail, swapTo } from '../shared/library.js';
 import { fromIso } from '../shared/planner.js';
+import { Face, Icon } from './clay.jsx';
+import { burst, buzz } from './joy.js';
 import { Why } from './why.jsx';
 import { whyMove, whyWeight } from '../shared/why.js';
 import { HOLD, holdOf, isWeighted, keyOf, setsText, suggestWeight } from '../shared/weights.js';
@@ -18,7 +20,7 @@ export function ExRow({ ex, date, done, onOpen, readOnly, me, logs }) {
     <div className="flex items-center gap-1">
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3.5 rounded-2xl py-1.5 text-left active:bg-soft"><Pic ex={ex} className={cx('size-16 rounded-2xl', done && 'opacity-55')} />
         <span className="min-w-0 flex-1"><span className={cx('block text-[16px] font-semibold leading-snug', done && 'text-dusk-400')}>{ex.name}</span><span className="block text-[14px] tabular-nums text-dusk-400">{now?.length && (now[0].lb || done) ? setsText(now, ex) : <>{detail(ex)}{w?.last?.top ? <span className="text-dusk-200">, last time {w.last.top} lb</span> : w?.lb ? `, try ${w.lb} lb${holdOf(ex) === 'each' ? ' each hand' : ''}` : ''}</>}</span><span className="flex items-center text-[13px] text-glow-300">How to do it<ChevronRight size={14} /></span></span></button>
-      {!readOnly && <button type="button" role="checkbox" aria-checked={done} aria-label={`${ex.name}, done`} onClick={() => { if (toggleDone(date, ex.id)) toast('That’s the whole workout. Nice.'); }} className="grid size-14 shrink-0 place-items-center"><Tick on={done} /></button>}
+      {!readOnly && <button type="button" role="checkbox" aria-checked={done} aria-label={`${ex.name}, done`} onClick={(e) => { if (!done) { burst(e.currentTarget); buzz(); } if (toggleDone(date, ex.id)) toast('That’s the whole workout. Nice.'); }} className="grid size-14 shrink-0 place-items-center"><Tick on={done} /></button>}
     </div>
   );
 }
@@ -32,13 +34,13 @@ export function SetLog({ ex, date, onSet }) {
   const [show, setShow] = useState(false); const lbs = isWeighted(ex) || hint.lb > 0 || show || !ex.lib || (log.sets[keyOf(ex)]?.sets || []).some((s) => s.lb); const hold = holdOf(ex); const unit = ex.secs ? 'Seconds' : 'Reps';
   return (
     <div className="space-y-3">
-      {(hint.last || hint.lb > 0) && <div className="flex items-center gap-3.5 rounded-3xl bg-soft p-3.5"><span className="grid size-11 shrink-0 place-items-center rounded-full bg-glow-400 text-dusk-950"><Dumbbell size={21} /></span><div className="min-w-0">
+      {(hint.last || hint.lb > 0) && <div className="flex items-center gap-3.5 rounded-3xl bg-soft p-3.5"><Icon name="moves" size={46} /><div className="min-w-0">
         {hint.lb > 0 && <p className="text-[17px] font-semibold">{hint.last ? 'Today, try' : 'Start with'} {hint.lb} lb{hint.last && hint.reps ? ` for ${hint.reps}` : ''} {hold && <span className="font-normal text-dusk-300">{HOLD[hold]}</span>}</p>}
         {hint.last && <p className="text-[15px] tabular-nums text-dusk-200">Last time, {shortDate(hint.last.date)}: <strong className="font-semibold">{setsText(hint.last.sets, ex)}</strong></p>}{hint.why && <p className="text-[14px] leading-snug text-dusk-300">{hint.why}</p>}</div></div>}
       {hint.lb > 0 && <Why why={whyWeight(ex, hint)} label="Why this weight?" />}
       <div className="space-y-1.5"><div className="flex items-center gap-2.5 text-[13px] text-dusk-400"><span className="w-10">Set</span>{lbs && <span className="flex-1 text-center">Weight (lb)</span>}<span className="flex-1 text-center">{unit}</span><span className="w-12 text-center">Done</span></div>
         {Array.from({ length: n }, (_, i) => { const r = setNow(log, ex, i, hint); const touched = !!log.sets[keyOf(ex)]?.sets[i]?.lb || r.ok; return <div key={i} className="flex items-center gap-2.5"><span className={cx('w-10 text-[16px] font-semibold tabular-nums', r.ok ? 'text-mint' : 'text-dusk-300')}>{i + 1}</span>{lbs && <span className="flex-1"><Num wide ghost={!touched} label={`Weight for set ${i + 1}`} value={r.lb} onSave={(lb) => writeSet(date, ex, i, { lb })} /></span>}<span className="flex-1"><Num wide ghost={!r.ok} label={`${unit} for set ${i + 1}`} value={r.reps} onSave={(reps) => writeSet(date, ex, i, { reps })} /></span>
-          <button type="button" role="checkbox" aria-checked={r.ok} aria-label={`Set ${i + 1} done`} className="grid size-12 shrink-0 place-items-center" onClick={() => (r.ok || !onSet ? writeSet(date, ex, i, { ok: !r.ok }, hint) : onSet(i))}><Tick on={r.ok} /></button></div>; })}</div>
+          <button type="button" role="checkbox" aria-checked={r.ok} aria-label={`Set ${i + 1} done`} className="grid size-12 shrink-0 place-items-center" onClick={(e) => { if (!r.ok) { burst(e.currentTarget); buzz(); } r.ok || !onSet ? writeSet(date, ex, i, { ok: !r.ok }, hint) : onSet(i); }}><Tick on={r.ok} /></button></div>; })}</div>
       {!lbs && <button type="button" className="min-h-10 text-[15px] text-glow-300" onClick={() => setShow(true)}>I used a weight</button>}
     </div>
   );
@@ -49,7 +51,7 @@ export function ExSheet({ date, id, ex: given, readOnly, close }) {
   const { data } = useStore(); const day = dayFor(data, date); const ex = given || day.ex.find((e) => e.id === id); const [edit, setEdit] = useState(false); if (!ex) return null;
   const done = logFor(data, date, day).done.includes(ex.id); const alts = readOnly ? [] : alternatives(ex, data.me); const put = (fn) => editDay(date, (d) => ({ ...d, ex: d.ex.map((y) => (y.id === ex.id ? fn(y) : y)) }));
   return <Sheet title={ex.name} onClose={close} foot={!readOnly && <Btn kind={done ? 'soft' : 'main'} className="w-full" onClick={() => { toggleDone(date, ex.id); if (!done) close(); }}>{done ? 'Mark as not done' : 'Mark as done'}</Btn>}>
-    <div className="space-y-5"><Demo ex={ex} /><Cues ex={ex} />{!readOnly && <div className="flex flex-wrap items-start gap-x-6"><Why why={whyMove(ex, data.me)} label="Why this move?" /><HurtBtn date={date} /><button type="button" onClick={() => set({ sheet: null, player: null, tab: 'coach', coachDraft: `About the ${ex.name}: ` })} className="inline-flex min-h-11 items-center gap-1.5 text-[15px] font-medium text-glow-300"><Sparkles size={17} />Ask your coach</button></div>}
+    <div className="space-y-5"><Demo ex={ex} /><Cues ex={ex} />{!readOnly && <div className="flex flex-wrap items-start gap-x-6"><Why why={whyMove(ex, data.me)} label="Why this move?" /><HurtBtn date={date} /><button type="button" onClick={() => set({ sheet: null, player: null, tab: 'coach', coachDraft: `About the ${ex.name}: ` })} className="inline-flex min-h-11 items-center gap-1.5 text-[15px] font-medium text-glow-300"><Face size={24} />Ask your coach</button></div>}
       {!readOnly && (ex.mins ? <p className="flex items-center gap-2.5 text-[17px] font-semibold"><Clock size={20} className="text-glow-300" />{detail(ex)}</p> : <div><h3 className="mb-2.5 font-head text-lg font-semibold">Your sets</h3><SetLog ex={ex} date={date} /></div>)}
       {!readOnly && <div className="space-y-3"><h3 className="font-head text-lg font-semibold">Not for you today?</h3>{alts.length > 0 && <><p className="text-[15px] text-dusk-300">Swap it for one of these:</p><div className="grid grid-cols-2 gap-2">{alts.slice(0, 4).map((a) => <button type="button" key={a.id} className="flex items-center gap-2.5 rounded-2xl bg-soft p-1.5 pr-2 text-left text-[14px] font-medium leading-tight active:bg-dusk-800" onClick={() => { const old = structuredClone(day); put((y) => swapTo(y, a.id)); toast(`Swapped to ${a.n}`, () => editDay(date, () => old)); }}><Pic ex={{ lib: a.id, name: a.n }} className="size-12 rounded-xl" /><span className="min-w-0 hyphens-auto break-words">{a.n}</span></button>)}</div></>}
         <div className="flex gap-2"><Chip on={edit} onClick={() => setEdit(!edit)}>{ex.mins ? 'Change the minutes' : 'Change sets and reps'}</Chip><Chip onClick={() => { const old = structuredClone(day); editDay(date, (d) => ({ ...d, ex: d.ex.filter((y) => y.id !== ex.id) })); close(); toast(`Removed ${ex.name}`, () => editDay(date, () => old)); }}><Trash2 size={16} className="mr-1.5 inline" />Remove</Chip></div>{edit && <DoseEditor ex={ex} onChange={(n) => put(() => n)} />}</div>}

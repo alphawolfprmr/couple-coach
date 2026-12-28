@@ -1,5 +1,6 @@
 import * as S from './secrets.js';
 import { ask, keyWorks, systemFor, SCHEMAS, CoachError } from './gemini.js';
+import { MEDALS } from '../shared/medals.js';
 import { careNote, nothing } from '../shared/limits.js';
 import { cleanPlan, cleanDay, planFromModel, shapeTargets, suggestTargets, targetBlock, remaining, foodTotals, addDays, weekStart, iso } from '../shared/planner.js';
 import { avoidGroups, uid } from '../shared/library.js';
@@ -106,6 +107,7 @@ export function createHandler({ store, env = {}, json = respond }) {
       for (const k of ['sharing', 'onboarded', 'hideNumbers', 'hideWeight', 'tourDone']) if (k in b) me[k] = !!b[k];
       if ('nudge' in b) me.nudge = { on: !!b.nudge?.on, hour: num(b.nudge?.hour, 23), cheers: b.nudge?.cheers !== false };
       if ('hurts' in b) me.hurts = (b.hurts || []).slice(0, 12).map((h) => ({ id: txt(h.id, 12), area: txt(h.area, 20), date: DATE.test(h.date) ? h.date : iso(new Date()), asked: DATE.test(h.asked) ? h.asked : null }));
+      if ('medals' in b) me.medals = Object.fromEntries(Object.entries({ ...me.medals, ...b.medals }).filter(([k]) => MEDALS.some((m) => m.id === k)).map(([k, d]) => [k, DATE.test(d) ? d : '']));
       if ('aim' in b) me.aim = cleanAim(b.aim);
       if ('minutes' in b) me.minutes = Math.min(120, Math.max(10, num(b.minutes, 120)));
       if ('trainDays' in b) me.trainDays = (b.trainDays || []).filter((d) => /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/.test(d));
