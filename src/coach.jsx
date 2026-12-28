@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, Check, Lock, X } from 'lucide-react';
+import { Camera, Check, ChevronRight, Lock, X } from 'lucide-react';
 import { Btn, Card, Chip, CoachMark, Dots, PlanDays, Sheet, Text, shrink } from './ui.jsx';
 import { Bubble, Composer } from './onboarding.jsx';
 import { addFood } from './food.jsx';
@@ -8,6 +8,7 @@ import { uid } from '../shared/library.js';
 import { Weeks } from './month.jsx';
 import { adjust, buildWeeks, clampWeek, nextBlock, weekIndex } from '../shared/block.js';
 import { carryOut } from './doit.js';
+import { nextUp, openers, prompts, weekLine } from './prompts.jsx';
 import { careNote, readLimits } from '../shared/limits.js';
 import { AimCard, DidIt } from './goalcard.jsx';
 import { hear } from '../shared/listen.js';
@@ -43,10 +44,10 @@ function Extras({ m, data }) {
   </>;
 }
 export default function Coach() {
-  const s = useStore(); const { data } = s; const on = coachOn(s); const [chat, setChat] = useState(null); const [busy, setBusy] = useState(false); const [photo, setPhoto] = useState(null); const [draft, setDraft] = useState(s.coachDraft || ''); useEffect(() => { if (s.coachDraft) set({ coachDraft: null }); }, []); useEffect(() => { if (chat && s.coachSend) { const q = s.coachSend; set({ coachSend: null }); send(q); } }, [chat, s.coachSend]); const end = useRef(); const pick = useRef();
+  const s = useStore(); const { data } = s; const on = coachOn(s); const [chat, setChat] = useState(null); const [busy, setBusy] = useState(false); const [photo, setPhoto] = useState(null); const [draft, setDraft] = useState(s.coachDraft || ''); useEffect(() => { if (s.coachDraft) { setDraft(s.coachDraft); set({ coachDraft: null }); } }, [s.coachDraft]); useEffect(() => { if (chat && s.coachSend) { const q = s.coachSend; set({ coachSend: null }); send(q); } }, [chat, s.coachSend]); const end = useRef(), lastSaid = useRef(); const pick = useRef();
   useEffect(() => { api('GET', 'coach/history').then((r) => setChat(r.chat)).catch(() => setChat([])); }, []);
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [chat, busy, s.localChat]);
   const all = [...(chat || []), ...s.localChat].sort((a, b) => a.at - b.at);
+  useEffect(() => { const l = lastSaid.current; if (l && !busy && all.at(-1)?.role !== 'me') l.scrollIntoView({ block: 'start' }); else end.current?.scrollIntoView({ block: 'end' }); }, [chat, busy, s.localChat]); // land on the start of a new reply, not the bottom of a long one
   async function send(text) {
     local.set('hi', 1); set({ saidHi: true }); const img = photo; const mine = { id: uid(), role: 'me', text, at: Date.now(), photo: !!img }; setPhoto(null);
     if (!on) { const st = get(); const b = builtIn(text, st); const done = carryOut(b.do); set((z) => ({ localChat: [...z.localChat, mine, { ...b, done, at: Date.now() + 1 }] })); return; }
@@ -56,20 +57,22 @@ export default function Coach() {
       if (e.coach || e.offline) { const b = builtIn(text, st); const done = carryOut(b.do); set((z) => ({ localChat: [...z.localChat, mine, { ...b, done, at: Date.now() + 1 }] })); } else { setDraft(text); toast(e.message); }
     } setBusy(false);
   }
-  const left = !targetBlock(data.me) && data.me.targets; const share = data.partner?.sharing && data.me.sharing;
-  const chips = [['Change my week', 'I’d like to change my week. '], ['Meal idea', left ? 'Suggest a meal that fits what I have left today.' : 'Suggest an easy, healthy meal for today.', 1], ...(share ? [['Shared dinner', `Suggest one dinner for me and ${data.partner.name} together, with a portion for each of us.`, 1]] : []), ...(targetBlock(data.me) ? [] : [['Set my targets', 'Help me set my daily calorie and macro targets.', 1]]), ['I’m short on time', 'I’m short on time today, only have 15 minutes', 1]];
+  const share = data.partner?.sharing && data.me.sharing; const fresh = chat && !all.length; const up = nextUp(data);
+  const chips = [...prompts(s), ...(on && share ? [{ label: 'Dinner for both of us', text: `Suggest one dinner for me and ${data.partner.name} together, with a portion for each of us.` }] : [])]; const tap = (p) => (p.sheet ? set({ sheet: p.sheet }) : p.draft ? setDraft(p.draft) : send(p.text));
   return (
     <div className="flex h-[calc(100dvh-5.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col">
-      <header className="flex items-center gap-3 pb-3 pt-2"><CoachMark size={42} /><div className="flex-1"><h1 className="text-xl font-bold tracking-tight">Your coach</h1><p className="flex items-center gap-1.5 text-[14px] text-dusk-400"><Lock size={13} />Only you can see this chat</p></div><span className="flex items-center gap-1.5 text-[14px] text-dusk-400"><i className={`size-2 rounded-full ${on ? 'bg-mint' : 'bg-amber-300'}`} />{on ? 'Gemini on' : 'Offline'}</span></header>
+      <header className="space-y-3 pb-3 pt-3"><div className="flex items-center gap-3.5"><CoachMark size={56} /><div className="min-w-0 flex-1"><h1 className="text-[26px] font-bold leading-tight">Your coach</h1><p className="flex items-center gap-1.5 text-[14px] text-dusk-300"><Lock size={13} />Only you can see this chat</p></div>{!on && <span className="flex items-center gap-1.5 text-[14px] text-dusk-300"><i className="size-2 rounded-full bg-amber-300" />Offline</span>}</div>
+        <button type="button" onClick={() => set({ sheet: { kind: 'gameplan' } })} className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-dusk-100 px-4 py-2 text-left text-dusk-950"><span className="min-w-0 flex-1"><span className="block text-[16px] font-semibold">{weekLine(data)}</span><span className="block truncate text-[14px] text-dusk-800">{up ? `Next: ${up.day.title}, ${up.when}` : 'Nothing left this week. Nice.'}</span></span><ChevronRight size={20} className="shrink-0" /></button></header>
       {!on && <p role="status" className="mb-2 rounded-2xl bg-amber-400/10 px-4 py-3 text-[15px] leading-relaxed text-amber-100">{offlineWhy(s)}</p>}
       <div className="-mx-4 flex-1 space-y-5 overflow-y-auto px-4 py-2" aria-live="polite">
         <Bubble><Text>{`Hi ${data.me.name}. Just talk to me like a person. “I weighed 160 today.” “I had tacos for lunch.” “Can we do this tomorrow?” I’ll take care of it.`}</Text></Bubble>
-        {all.map((m) => (m.role === 'me' ? <Bubble key={m.id} who="me">{m.photo && <span className="mb-0.5 flex items-center gap-1.5 text-[13px] text-dusk-500"><Camera size={14} />Photo</span>}{m.text}</Bubble> : <div key={m.id}><Bubble><Text>{m.text}</Text></Bubble><Extras m={m} data={data} /></div>))}
+        {fresh && <div className="space-y-2">{(on ? openers(s) : chips).map((p) => <button type="button" key={p.label} disabled={busy} onClick={() => tap(p)} className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-edge px-4 py-2 text-left text-[16px] font-medium active:bg-soft"><span className="flex-1">{p.label}</span><ChevronRight size={19} className="shrink-0 text-glow-300" /></button>)}</div>}
+        {all.map((m) => (m.role === 'me' ? <Bubble key={m.id} who="me">{m.photo && <span className="mb-0.5 flex items-center gap-1.5 text-[13px] text-dusk-500"><Camera size={14} />Photo</span>}{m.text}</Bubble> : <div key={m.id} ref={m === all.at(-1) ? lastSaid : null} className="scroll-mt-3"><Bubble><Text>{m.text}</Text></Bubble><Extras m={m} data={data} /></div>))}
         {busy && <div className="text-dusk-400"><Dots /></div>}<div ref={end} />
       </div>
-      <div className="space-y-2.5 pt-2"><div className="no-bar -mx-4 flex gap-2 overflow-x-auto px-4 [@media(hover:hover)_and_(pointer:fine)]:flex-wrap">{chips.map(([l, t, now]) => <Chip key={l} disabled={busy} className="shrink-0 !min-h-10 !px-3.5 !py-1.5 !text-[14px]" onClick={() => (now || !on ? send(now ? t : 'Give me a new plan') : setDraft(t))}>{l}</Chip>)}</div>
+      <div className="space-y-2.5 pt-2">{!fresh && <div className="no-bar -mx-4 flex gap-2 overflow-x-auto px-4 [@media(hover:hover)_and_(pointer:fine)]:flex-wrap">{chips.map((p) => <Chip key={p.label} disabled={busy} className="shrink-0 !min-h-10 !px-3.5 !py-1.5 !text-[14px]" onClick={() => tap(p)}>{p.label}</Chip>)}</div>}
         {photo && <div className="flex items-center gap-2"><img src={photo} alt="Attached" className="size-14 rounded-xl object-cover" /><button type="button" aria-label="Remove photo" className="grid size-11 place-items-center text-dusk-400" onClick={() => setPhoto(null)}><X size={18} /></button></div>}
-        <Composer placeholder="Message your coach" value={draft} onValue={setDraft} onSend={send} busy={busy} left={on && <><input ref={pick} type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) try { setPhoto(await shrink(f)); } catch { toast('That photo didn’t open.'); } }} /><button type="button" aria-label="Add a photo" onClick={() => pick.current.click()} className="grid size-12 shrink-0 place-items-center rounded-full bg-soft text-dusk-300"><Camera size={21} /></button></>} /></div>
+        <Composer placeholder="Type a message" value={draft} onValue={setDraft} onSend={send} busy={busy} left={on && <><input ref={pick} type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) try { setPhoto(await shrink(f)); } catch { toast('That photo didn’t open.'); } }} /><button type="button" aria-label="Add a photo" onClick={() => pick.current.click()} className="grid size-12 shrink-0 place-items-center rounded-full bg-soft text-dusk-300"><Camera size={21} /></button></>} /></div>
     </div>
   );
 }

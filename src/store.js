@@ -47,8 +47,8 @@ const send = (path, doc) => {
 const mutate = (fn) => set((s) => { const data = { ...s.data }; fn(data); local.set('data', data); return { data }; });
 export const save = {
   me(patch) { mutate((d) => { d.me = { ...d.me, ...patch }; }); return send('save/me', patch); },
-  plan(plan) { mutate((d) => { d.plan = plan; }); return send('save/plan', plan); },
-  over(date, day) { mutate((d) => { d.over = { ...d.over }; if (day) d.over[date] = day; else delete d.over[date]; }); return send(`save/over/${date}`, day); },
+  plan(plan) { mutate((d) => { d.plan = plan; d.note = null; }); return send('save/plan', plan); },
+  over(date, day) { mutate((d) => { d.note = null; d.over = { ...d.over }; if (day) d.over[date] = day; else delete d.over[date]; }); return send(`save/over/${date}`, day); },
   log(date, log) { mutate((d) => { d.logs = { ...d.logs, [date]: log }; }); return send(`save/log/${date}`, log); },
   food(date, food) { mutate((d) => { d.food = { ...d.food, [date]: food }; d.foodDays = { ...d.foodDays, [date]: foodTotals(food) }; }); return send(`save/food/${date}`, food); },
   weight(date, lb) { mutate((d) => { d.weights = { ...d.weights }; if (lb) d.weights[date] = lb; else delete d.weights[date]; }); return send(`save/weight/${date}`, { lb }); },

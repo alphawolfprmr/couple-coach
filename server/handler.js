@@ -84,8 +84,8 @@ export function createHandler({ store, env = {}, json = respond }) {
     o.rate = f(a.rate, 0.05, 2); o.target = f(a.target, 80, 600); o.steps = f(a.steps, 1000, 40000); if (DATE.test(a.by)) o.by = a.by; if (a.event) o.event = txt(a.event, 40); if (a.start && DATE.test(a.start.date)) o.start = { lb: f(a.start.lb, 50, 900), date: a.start.date }; for (const k in o) if (o[k] === undefined) delete o[k]; return Object.keys(o).length ? o : null; };
   const savers = {
     move: async (me, d, b) => { const k = `move:${me.id}:${d}`; const old = (await store.get(k)) || {}; await store.put(k, { ...old, steps: num(b.steps, 99999), typed: true }); },
-    plan: async (me, _, b) => store.put('plan:' + me.id, cleanPlan(b)),
-    over: async (me, d, b) => (b ? store.put(`over:${me.id}:${d}`, cleanDay(b)) : store.del(`over:${me.id}:${d}`)),
+    plan: async (me, _, b) => { await store.del('note:' + me.id); return store.put('plan:' + me.id, cleanPlan(b)); }, // today's note was about the old plan
+    over: async (me, d, b) => { await store.del('note:' + me.id); return (b ? store.put(`over:${me.id}:${d}`, cleanDay(b)) : store.del(`over:${me.id}:${d}`)); },
     log: async (me, d, b) => store.put(`log:${me.id}:${d}`, {
       title: txt(b.title, 60), total: num(b.total, 30), done: (b.done || []).slice(0, 30).map((x) => txt(x, 12)), finished: !!b.finished, mins: num(b.mins, 600), est: num(b.est, 600),
       counted: (b.counted || []).slice(0, 10).map((x) => txt(x, 40)),
@@ -101,7 +101,7 @@ export function createHandler({ store, env = {}, json = respond }) {
     weight: async (me, d, b) => { const lb = Math.round((Number(b?.lb) || 0) * 10) / 10; if (lb >= 50 && lb <= 900) await store.put(`weight:${me.id}:${d}`, { lb }); else await store.del(`weight:${me.id}:${d}`); },
     favs: async (me, _, b) => store.put('favs:' + me.id, (Array.isArray(b) ? b : []).slice(0, 60).map((e) => ({ id: txt(e.id, 12), name: txt(e.name, 80), cal: num(e.cal, 20000), p: num(e.p, 2000), c: num(e.c, 2000), f: num(e.f, 2000) }))),
     me: async (me, _, b) => {
-      const t = { name: 40, platform: 10, age: 3, height: 6, weight: 5, experience: 60, goal: 1200, followUp: 800, limits: 500, lastCheckin: 10, gear: 300, dumbbells: 80, aimTweak: 10, tz: 60, syncVia: 10 };
+      const t = { name: 40, platform: 10, age: 3, height: 6, weight: 5, experience: 60, goal: 1200, followUp: 800, limits: 500, guard: 500, lastCheckin: 10, gear: 300, dumbbells: 80, aimTweak: 10, tz: 60, syncVia: 10 };
       for (const k in t) if (k in b) me[k] = txt(b[k], t[k]);
       for (const k of ['sharing', 'onboarded', 'hideNumbers', 'hideWeight', 'tourDone']) if (k in b) me[k] = !!b[k];
       if ('nudge' in b) me.nudge = { on: !!b.nudge?.on, hour: num(b.nudge?.hour, 23), cheers: b.nudge?.cheers !== false };
