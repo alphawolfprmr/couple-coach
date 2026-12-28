@@ -12,3 +12,5 @@ export function readActivities(body) {
   for (const a of (Array.isArray(list) ? list : []).slice(0, 60)) { const start = String(a.startTimeLocal || ''); const mins = Math.round(num(a.duration, a.movingDuration, a.elapsedDuration) / 60); if (!DAY.test(start) || !a.activityId || mins < 3) continue; const mi = Math.round((num(a.distance) / 1609.344) * 10) / 10; out.push({ date: start.slice(0, 10), id: 'g' + String(a.activityId).slice(0, 30), name: nameOf(String(a.activityType?.typeKey || a.activityType || '').toLowerCase()), mins: Math.min(600, mins), ...(mi > 0 ? { mi } : {}) }); }
   return out;
 }
+// What they ate, if MyFitnessPal is linked to Garmin (calories) or they log food in Garmin itself (macros too).
+export function readFood(log, summary) { const f = log?.dailyNutritionContent || {}; const r = (v, hi) => Math.min(hi, Math.round(num(v))); const v = { cal: r(f.calories, 20000), p: r(f.protein, 2000), c: r(f.carbs, 3000), f: r(f.fat, 2000) }; if (!v.cal) v.cal = r(summary?.consumedKilocalories, 20000); return Object.fromEntries(Object.entries(v).filter(([, x]) => x > 0)); }

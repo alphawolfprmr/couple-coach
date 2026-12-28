@@ -219,10 +219,10 @@ export function createHandler({ store, env = {}, json = respond }) {
             const k = `move:${uid_}:${d}`; const o = (await store.get(k)) || {}; const top = (key, hi) => Math.max(o.typed && key === 'steps' ? 0 : o[key] || 0, Math.min(hi, Math.round((v[key] || 0) * (key === 'dist' ? 10 : 1)) / (key === 'dist' ? 10 : 1)));
             await store.put(k, { steps: v.steps ? top('steps', 99999) : o.steps || 0, active: top('active', 9999), exercise: top('exercise', 1440), dist: top('dist', 200), workouts: joinWorkouts(o.workouts, w), at: Date.now() }); have.push('move'); }
           if (v.weight >= 50 && v.weight < 900 && !(await store.get(`weight:${uid_}:${d}`))) { await store.put(`weight:${uid_}:${d}`, { lb: Math.round(v.weight * 10) / 10 }); have.push('weight'); }
-          if (v.cal || v.p || v.c || v.f) { const k = `food:${uid_}:${d}`; const old = (await store.get(k)) || { entries: [], base: null }; const base = { ...(old.base || { cal: 0, p: 0, c: 0, f: 0 }) }; for (const key of ['cal', 'p', 'c', 'f']) if (v[key]) base[key] = num(v[key], 20000); await store.put(k, { ...old, base: { ...base, src, at: Date.now() } }); have.push('food'); }
+          if (v.cal || v.p || v.c || v.f) { const k = `food:${uid_}:${d}`; const old = (await store.get(k)) || { entries: [], base: null }; if (from === 'Garmin' && ['MyFitnessPal', 'Apple Health'].includes(old.base?.src)) continue; /* straight from the phone is fuller */ const base = { ...(old.base || { cal: 0, p: 0, c: 0, f: 0 }) }; for (const key of ['cal', 'p', 'c', 'f']) if (v[key]) base[key] = num(v[key], 20000); await store.put(k, { ...old, base: { ...base, src, at: Date.now() } }); have.push('food'); }
         }
         for (const x of got.workouts.filter((x) => !got.days[x.date] && x.date >= back && x.date <= ahead)) { const k = `move:${uid_}:${x.date}`; const o = (await store.get(k)) || {}; const { date, ...w } = x; await store.put(k, { ...o, workouts: joinWorkouts(o.workouts, [w]), at: Date.now() }); have.push('move'); }
-        await store.put('seen:' + uid_, { ...(await store.get('seen:' + uid_)), at: Date.now() }); return [...new Set(have)];
+        if (!from) await store.put('seen:' + uid_, { ...(await store.get('seen:' + uid_)), at: Date.now() }); return [...new Set(have)]; // Garmin keeps its own time
   }
   async function takeFood(id, u, sent, local) { // Android sends food one item at a time
     const { items, gone } = readFoodRecords(sent, u.tz); const lo = addDays(local, -40), hi = addDays(local, 1); const by = {}; const load = async (d) => (by[d] ||= (await store.get(`hc:${id}:${d}`)) || {});
@@ -337,7 +337,7 @@ export function createHandler({ store, env = {}, json = respond }) {
         return json({ ok: true, days: Object.keys(r.got.days).length, workouts: r.got.workouts.length });
       }
       if (path === 'garmin' && M === 'DELETE') { await store.del('garmin:' + me.id); return json({ ok: true }); }
-      if (path === 'garmin/pull' && M === 'POST') { const g = await store.get('garmin:' + me.id); if (!g || Date.now() - (g.at || 0) < 6e5) return json({ ok: true, fresh: false }); const r = await garmin(me, 3); return json({ ok: true, fresh: !!r?.got }); }
+      if (path === 'garmin/pull' && M === 'POST') { const g = await store.get('garmin:' + me.id); if (!g || (!body.now && Date.now() - (g.at || 0) < 6e5)) return json({ ok: true, fresh: false }); if (body.now) await limit('pull:' + me.id, 10, 60); const r = await garmin(me, 3); return json({ ok: true, fresh: !!r?.got }); }
       if (path === 'sign-out' && M === 'POST') { await store.del('sess:' + who.sid); return json({ ok: true }, 200, { 'set-cookie': 'coach=; Path=/; HttpOnly; Max-Age=0' }); }
       if (path === 'reset' && M === 'POST') {
         await wipe(me);

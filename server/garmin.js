@@ -1,6 +1,6 @@
 // Reads one person's own Garmin data with the personal API key they made on Garmin's site. Read-only: it can't change anything there.
 // Paths follow Garmin's official client: github.com/garmin/connect-personal-api-python
-import { readActivities, readSteps } from '../shared/garmin.js';
+import { readActivities, readFood, readSteps } from '../shared/garmin.js';
 import { addDays } from '../shared/planner.js';
 const HOST = 'https://personal.connectapi.garmin.com'; const HOUR = 36e5;
 const expOf = (jwt) => { try { return JSON.parse(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp * 1000 || 0; } catch { return 0; } };
@@ -14,7 +14,8 @@ export async function pull(store, env, uid, local, days = 3) { // days ≤ 28, t
     const read = async (path) => { const r = await go(path, { authorization: `Bearer ${g.tok}`, accept: 'application/json' }); const t = await r.text(); return t ? JSON.parse(t) : null; };
     const from = addDays(local, -(days - 1)); const both = async () => [await read(`/usersummary-service/stats/steps/daily/${from}/${local}`), await read(`/activitylist-service/activities/search/activities?start=0&limit=${days > 5 ? 60 : 20}&startDate=${from}&endDate=${local}`)];
     let res; try { res = await both(); } catch (e) { if (e.why !== 'key') throw e; await token(); res = await both(); } // a token can be cancelled early
-    const got = { days: readSteps(res[0]), workouts: readActivities(res[1]) }; Object.assign(g, { at: Date.now(), err: null, wait: 0 }); await put(store, id, g); return { err: null, got };
+    const got = { days: readSteps(res[0]), workouts: readActivities(res[1]) };
+    try { for (const d of [local, addDays(local, -1)]) { const extra = async (p) => { try { return await read(p); } catch (e) { if (e.why === 'busy') throw e; return null; } }; const log = await extra(`/nutrition-service/food/logs/${d}?includeGoals=false&includeMedia=false`); const f = readFood(log, log?.dailyNutritionContent?.calories ? null : await extra(`/usersummary-service/usersummary/daily?calendarDate=${d}`)); if (Object.keys(f).length) got.days[d] = { ...got.days[d], ...f }; } } catch { /* food is a bonus: steps and workouts still count */ } Object.assign(g, { at: Date.now(), err: null, wait: 0 }); await put(store, id, g); return { err: null, got };
   } catch (e) { const why = e.why || 'down'; if (why === 'key') { delete g.tok; delete g.exp; } Object.assign(g, { err: why, wait: Date.now() + (e.wait || (why === 'key' ? 12 * HOUR : HOUR / 4)) }); await put(store, id, g); return { err: why, got: null }; }
 }
 const put = async (store, id, g) => { const now = await store.get(id); if (now && now.key === g.key) await store.put(id, g); }; // don't bring back a connection that was removed meanwhile

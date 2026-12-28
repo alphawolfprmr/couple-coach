@@ -185,6 +185,8 @@ export function planFromModel(m, me, { lockDays = false } = {}) {
   return DAYS.some((d) => !plan.days[d].rest) ? plan : null;
 }
 
+// Garmin passes along how much was eaten but not what it was made of. No macros then means unknown, not zero.
+export const calsOnly = (food) => { const b = food?.base; return !!b && b.src === 'Garmin' && b.cal > 0 && !b.p && !b.c && !b.f; };
 export function foodTotals(food) {
   const t = { cal: 0, p: 0, c: 0, f: 0 };
   for (const x of [food?.base, ...(food?.entries || [])]) if (x) for (const k in t) t[k] += Number(x[k]) || 0;

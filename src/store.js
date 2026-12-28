@@ -58,7 +58,7 @@ export const save = {
 
 export async function refresh() {
   await flush(); if (outbox.length) return;
-  try { const data = await api('GET', 'state'); if (outbox.length) return; local.set('data', data); set({ data, phase: data.me.onboarded ? 'app' : 'onboard' }); const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; if (tz && data.me.tz !== tz) save.me({ tz }); } catch (e) { if (e.status === 401) { local.set('data', null); set({ phase: 'signin', data: null }); } }
+  try { const data = await api('GET', 'state'); if (outbox.length) return; local.set('data', data); set({ data, phase: data.me.onboarded ? 'app' : 'onboard' }); const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; if (tz && data.me.tz !== tz) save.me({ tz }); const ua = navigator.userAgent, ph = /iPhone|iPad/.test(ua) ? 'ios' : /Android/.test(ua) ? 'android' : ''; if (ph && data.me.onboarded && !data.me.platform) save.me({ platform: ph }); } catch (e) { if (e.status === 401) { local.set('data', null); set({ phase: 'signin', data: null }); } }
 }
 export async function pullGarmin() { // fresh numbers when the app is opened
   const g = get().data?.garmin; if (DEMO || !g || g.err === 'key' || Date.now() - (g.at || 0) < 6e5) return; try { if ((await api('POST', 'garmin/pull', {})).fresh) await refresh(); } catch { /* the hourly check will catch it */ }

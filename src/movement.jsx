@@ -30,7 +30,7 @@ export function MoveCard() {
     {(m?.exercise > 0 || (m?.active > 0 && !quiet) || m?.dist > 0) && <p className="flex flex-wrap gap-x-4 gap-y-1 text-[15px] text-dusk-300">{m.exercise > 0 && <span><strong className="font-semibold text-dusk-100">{m.exercise}</strong> exercise min</span>}{m.dist > 0 && <span><strong className="font-semibold text-dusk-100">{m.dist}</strong> miles</span>}{m.active > 0 && !quiet && <span><strong className="font-semibold text-dusk-100">{m.active}</strong> active calories</span>}</p>}
     {fresh.map((w) => <div key={w.id} className="flex items-center gap-3 rounded-2xl bg-cardio py-2 pl-3.5 pr-2 text-dusk-950"><Watch size={20} className="shrink-0" /><p className="min-w-0 flex-1 text-[15px] font-medium leading-snug">Your watch saw a {w.mins} minute {w.name.toLowerCase()}</p><Btn kind="dark" className="!min-h-11 !px-3.5 !text-[14px]" onClick={() => countIt(w)}>Count it</Btn></div>)}
     {goal && !me.aim?.steps && <Why why={WHY_STEPS} label="Why this goal?" />}
-    {me.hasSync && <p className="text-[13px] text-dusk-400">{data.seen ? `Updated ${ago(data.seen)}` : 'Waiting for the first update'}</p>}
+    {me.hasSync && <p className="text-[13px] text-dusk-400">{data.seen || data.garmin?.at ? `Updated ${ago(Math.max(data.seen || 0, data.garmin?.at || 0))}` : 'Waiting for the first update'}</p>}
     {data.garmin?.err === 'key' && <button type="button" className="min-h-11 text-left text-[15px] font-semibold text-amber-200 underline underline-offset-4" onClick={() => set({ sheet: { kind: 'garmin' } })}>Your Garmin key ran out. Make a new one</button>}</Card>;
 }
 export function Steps({ close }) {

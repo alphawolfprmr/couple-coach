@@ -4,7 +4,7 @@ import { ABOUT, NAMES, clampWeek, daysFor } from '../shared/block.js';
 import { GEAR_LABEL } from '../shared/gear.js';
 import { aimCheck, aimText } from '../shared/goal.js';
 import { setsText } from '../shared/weights.js';
-import { DAYS, CAL_FLOOR, foodTotals, remaining, targetBlock, dayKey } from '../shared/planner.js';
+import { calsOnly, DAYS, CAL_FLOOR, foodTotals, remaining, targetBlock, dayKey } from '../shared/planner.js';
 
 const DEFAULT_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
 const baseOf = (env) => env.GEMINI_BASE || DEFAULT_BASE; // GEMINI_BASE exists only so tests can use a stand-in
@@ -124,7 +124,7 @@ export function context({ me, plan, logs, food, mem, today, partner, weights, mo
 TODAY is ${dayKey(today)}, ${today}
 THIS WEEK’S PLAN${plan?.weeks ? ` (week ${clampWeek(plan, today) + 1} of 4: ${NAMES(me)[clampWeek(plan, today)]}. ${ABOUT(me)[clampWeek(plan, today)]})` : ''}\n${wk || 'none yet'}
 ${weighIns}${check ? `How the goal is going: ${check.text}\n` : ''}${walked}RECENT SESSIONS\n${recent || 'none yet'}
-FOOD TODAY\n${noNumbers ? 'Do not give this person calorie or macro numbers, targets, or weight-loss advice. targets must be null.' : `Eaten: ${t.cal} kcal, ${t.p}g protein, ${t.c}g carbs, ${t.f}g fat. Targets: ${me.targets ? `${me.targets.calories} kcal, ${me.targets.protein}g protein, ${me.targets.carbs}g carbs, ${me.targets.fat}g fat. Left today: ${JSON.stringify(remaining(me.targets, food))}` : 'none set, by choice'}`}
+FOOD TODAY\n${noNumbers ? 'Do not give this person calorie or macro numbers, targets, or weight-loss advice. targets must be null.' : `Eaten: ${t.cal} kcal, ${t.p}g protein, ${t.c}g carbs, ${t.f}g fat.${calsOnly(food) ? ' Most of the calories came from a source that does not share protein, carbs or fat, so the grams eaten are UNKNOWN, not low. Never say they are behind on protein, carbs or fat today, and ignore the grams in what is left.' : ''} Targets: ${me.targets ? `${me.targets.calories} kcal, ${me.targets.protein}g protein, ${me.targets.carbs}g carbs, ${me.targets.fat}g fat. Left today: ${JSON.stringify(remaining(me.targets, food))}` : 'none set, by choice'}`}
 ${partner ? `PARTNER (sharing is on; only for a shared dinner idea)\n${partner.name}, left today: ${JSON.stringify(partner.left)}` : ''}`;
 }
 export const systemFor = (kind, ctx) => {
