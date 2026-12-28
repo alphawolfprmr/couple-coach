@@ -1,5 +1,6 @@
 // Carries out what someone just told their coach, and offers a way back.
 import { dayFor, get, save, today, logFor } from './store.js';
+import { planAround } from './protect.js';
 import { DAY_FULL, REST, addDays, dayKey, shortVersion, targetBlock } from '../shared/planner.js';
 import { uid } from '../shared/library.js';
 export function carryOut(a) {
@@ -7,7 +8,8 @@ export function carryOut(a) {
   if (a.log_weight) { const old = now().weights?.[t] || null, was = me.weight; save.weight(t, a.log_weight); save.me({ weight: String(a.log_weight) }); out.push({ text: `Logged ${a.log_weight} lb`, undo: () => { save.weight(t, old); save.me({ weight: was }); } }); }
   if (a.log_steps) { const old = now().move?.[t]?.steps || 0; save.move(t, a.log_steps); out.push({ text: `Logged ${a.log_steps.toLocaleString()} steps`, undo: () => save.move(t, old) }); }
   if (a.food?.length && !targetBlock(me)) { const f = now().food[t] || { entries: [], base: null }; save.food(t, { ...f, entries: [...f.entries, ...a.food.map((x) => ({ ...x, id: uid() }))] }); out.push({ text: `Added ${a.food.map((x) => x.name).join(', ')}${me.hideNumbers ? '' : `, ${a.food.reduce((s, x) => s + x.cal, 0)} calories`}`, undo: () => save.food(t, f) }); }
-  if (a.limits) { const was = me.limits || ''; save.me({ limits: [was, a.limits].filter(Boolean).join('. ').slice(0, 500) }); out.push({ text: `I’ll be careful with: ${a.limits}`, undo: () => save.me({ limits: was }) }); }
+  if (a.limits) { const r = planAround(a.limits); const what = r.areas.length ? `your ${r.areas.join(' and ')}` : a.limits; const sw = r.changed.slice(0, 2).map((c) => (c.to ? `${c.from} is now ${c.to}` : `${c.from} is out`)).join(', ');
+    out.push({ text: `I’ll be careful with ${what}. ${sw ? `${sw}${r.changed.length > 2 ? `, plus ${r.changed.length - 2} more` : ''}.` : 'Your plan already works around it.'}`, undo: r.undo }); }
   const day = dayFor(now(), t), old = now().over[t] || null; const started = logFor(now(), t, day).done.length > 0;
   if (a.move_to && !day.rest) {
     const to = a.move_to === 'tomorrow' ? addDays(t, 1) : [1, 2, 3, 4, 5, 6].map((i) => addDays(t, i)).find((d) => dayKey(d) === a.move_to);

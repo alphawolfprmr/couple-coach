@@ -1,0 +1,23 @@
+// One way to plan around a sore spot, whether they pressed "This hurts" or just told the coach.
+import { dayFor, get, logFor, save, today } from './store.js';
+import { dodge, dodgeDay } from '../shared/block.js';
+import { avoidGroups, uid } from '../shared/library.js';
+import { careNote, concernParts } from '../shared/limits.js';
+export const AREAS = ['knee', 'back', 'shoulder', 'hip', 'wrist', 'elbow', 'ankle', 'neck'];
+export const soreLine = (area) => `sore ${area}`;
+const LASTING = /surger|torn|tear|replace|chronic|arthrit|herniat|disc|fractur|broke|no \w+|hate|avoid/i;
+export function areasIn(text) { const t = concernParts(text).join('. ').toLowerCase(); return AREAS.filter((a) => new RegExp(`\\b${a}s?\\b`).test(t)); }
+function apply(add, areas, date) { // changes today, moved days and the weeks ahead, with one undo for all of it
+  const { data } = get(); const t = today(); const { me } = data; const old = { plan: data.plan, limits: me.limits || '', hurts: me.hurts || [], over: {} };
+  const kept = old.limits.split('. ').filter((x) => x && !areas.includes(x.trim().toLowerCase()) && !add.includes(x)); const limits = [...kept, ...add].join('. ').slice(0, 500); const next = { ...me, limits };
+  const { plan, changed } = dodge(data.plan, date < t ? date : t, next); const note = (l) => l.forEach((o) => { if (!changed.some((c) => c.from === o.from)) changed.push(o); });
+  const days = [...new Set([date, ...Object.keys(data.over || {}).filter((d) => d >= t && data.over[d])])].map((d) => { const day = dayFor(data, d); return day.rest ? null : [d, dodgeDay(day, next, logFor(data, d, day).done)]; }).filter((x) => x && x[1].out.length);
+  save.me({ limits, hurts: [...old.hurts.filter((h) => !areas.includes(h.area)), ...areas.map((area) => ({ id: uid(), area, date: t, asked: null }))] }); save.plan(plan);
+  for (const [d, r] of days) { old.over[d] = data.over[d] || null; note(r.out); save.over(d, r.day); }
+  return { changed, undo: () => { save.plan(old.plan); for (const d in old.over) save.over(d, old.over[d]); save.me({ limits: old.limits, hurts: old.hurts }); } };
+}
+export const protect = (area, date) => apply([soreLine(area)], [area], date);
+export function planAround(text) { // from the coach chat, in whatever words were used
+  const areas = LASTING.test(text) || careNote(text) ? [] : areasIn(text); const covered = avoidGroups(areas.map(soreLine).join('. ')); const extra = !areas.length || [...avoidGroups(text)].some((x) => !covered.has(x));
+  return { areas, ...apply([...areas.map(soreLine), ...(extra ? [text.trim()] : [])], areas, today()) };
+}

@@ -1,0 +1,3 @@
+# Copy this file to one named .dev.vars and paste your key after the = sign.
+# It is only used when running on your own computer, and is never uploaded.
+GEMINI_API_KEY=

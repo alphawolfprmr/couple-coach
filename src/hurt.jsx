@@ -3,18 +3,9 @@ import React, { useState } from 'react';
 import { AlertTriangle, Check } from 'lucide-react';
 import { Btn, Card, Chip, Sheet } from './ui.jsx';
 import { dayFor, get, logFor, save, set, toast, today, useStore } from './store.js';
-import { comeBack, dodge, dodgeDay } from '../shared/block.js';
-import { uid } from '../shared/library.js';
+import { AREAS, protect, soreLine } from './protect.js';
+import { comeBack } from '../shared/block.js';
 import { REST, addDays, daysBetween } from '../shared/planner.js';
-const AREAS = ['knee', 'back', 'shoulder', 'hip', 'wrist', 'elbow', 'ankle', 'neck'];
-const line = (area) => `sore ${area}`;
-function protect(area, date) { // change today and everything ahead, with one undo for all of it
-  const { data } = get(); const t = today(); const old = { plan: data.plan, over: data.over[date] || null, limits: data.me.limits || '', hurts: data.me.hurts || [] };
-  const limits = [old.limits, line(area)].filter(Boolean).join('. '); const me = { ...data.me, limits }; const { plan, changed } = dodge(data.plan, date < t ? date : t, me); const day = dayFor(data, date), log = logFor(data, date, day);
-  save.me({ limits, hurts: [...old.hurts, { id: uid(), area, date: t, asked: null }] }); save.plan(plan);
-  if (!day.rest) save.over(date, dodgeDay(day, me, log.done).day);
-  return { changed, undo: () => { save.plan(old.plan); save.over(date, old.over); save.me({ limits: old.limits, hurts: old.hurts }); } };
-}
 export function Hurt({ close, date = today() }) {
   const [step, setStep] = useState('kind'); const [res, setRes] = useState(null); const { data } = useStore();
   const endDay = () => { const day = dayFor(data, date); if (!logFor(data, date, day).done.length) save.over(date, { ...REST, ex: [] }); set({ player: null }); };
@@ -32,6 +23,6 @@ export function Hurt({ close, date = today() }) {
 export const needsFollow = (me, t) => (me.hurts || []).find((x) => daysBetween(x.asked || x.date, t) >= (x.asked ? 5 : 3));
 export function Follow() { // a few days later
   const { data } = useStore(); const { me } = data; const t = today(); const h = needsFollow(me, t); if (!h) return null; const old = me.hurts; const days = daysBetween(h.date, t);
-  const better = () => { const limits = (me.limits || '').split('. ').filter((x) => x !== line(h.area)).join('. '); const next = { ...me, limits }; const plan = data.plan, r = comeBack(plan, t, next); save.me({ limits, hurts: old.filter((x) => x.id !== h.id) }); save.plan(r.plan); toast(r.back.length ? `Glad to hear it. ${r.back.slice(0, 2).join(' and ')} ${r.back.length > 1 ? 'are' : 'is'} back, a little lighter.` : `Glad to hear it. I’ll stop avoiding your ${h.area}.`, () => { save.plan(plan); save.me({ limits: me.limits, hurts: old }); }); };
+  const better = () => { const limits = (me.limits || '').split('. ').filter((x) => x !== soreLine(h.area)).join('. '); const next = { ...me, limits }; const plan = data.plan, r = comeBack(plan, t, next); save.me({ limits, hurts: old.filter((x) => x.id !== h.id) }); save.plan(r.plan); toast(r.back.length ? `Glad to hear it. ${r.back.slice(0, 2).join(' and ')} ${r.back.length > 1 ? 'are' : 'is'} back, a little lighter.` : `Glad to hear it. I’ll stop avoiding your ${h.area}.`, () => { save.plan(plan); save.me({ limits: me.limits, hurts: old }); }); };
   return <Card className="space-y-3 !bg-strength text-dusk-950"><div><h2 className="text-xl font-bold">How’s your {h.area}?</h2>{days >= 7 && <p className="mt-0.5 text-[15px] leading-snug">It’s been {days} days. If it isn’t clearly better, this is the time to have a doctor or physical therapist look at it.</p>}</div><div className="grid grid-cols-2 gap-2"><Btn kind="dark" onClick={better}>All better</Btn><Btn kind="dark" onClick={() => { save.me({ hurts: old.map((x) => (x.id === h.id ? { ...x, asked: t } : x)) }); toast(days >= 7 ? 'Please get it checked. I’ll keep avoiding it.' : 'Okay. I’ll keep leaving it alone.'); }}>Still sore</Btn></div></Card>;
 }

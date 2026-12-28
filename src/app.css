@@ -9,6 +9,7 @@
   --color-mint: #98e3c3; --color-strength: #ffb084; --color-cardio: #8fcdff; --color-stretch: #cdb8ff; --color-rest: #98e3c3;
 }
 @layer base {
+  * { scrollbar-width: thin; scrollbar-color: #4f457c transparent; }
   html { background: #120e24; color-scheme: dark; -webkit-text-size-adjust: 100%; }
   body { @apply font-sans text-dusk-100 antialiased; overscroll-behavior-y: none; }
   button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }

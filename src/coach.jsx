@@ -8,6 +8,7 @@ import { uid } from '../shared/library.js';
 import { Weeks } from './month.jsx';
 import { adjust, buildWeeks, clampWeek, nextBlock, weekIndex } from '../shared/block.js';
 import { carryOut } from './doit.js';
+import { careNote, readLimits } from '../shared/limits.js';
 import { AimCard, DidIt } from './goalcard.jsx';
 import { hear } from '../shared/listen.js';
 import { aimCheck, aimText, settleAim } from '../shared/goal.js';
@@ -20,6 +21,8 @@ function builtIn(text, s) { // what the coach can do with no Gemini at all
   const { data } = s; const t = text.toLowerCase(); const m = { id: uid(), role: 'coach', at: Date.now() }; const h = hear(text, today());
   if (h.aim) { const aim = settleAim(h.aim, data.me, today()); const b = targetBlock(data.me); if (b && aim?.type) return { ...m, text: b }; if (aim && aimText(aim)) return { ...m, text: aim.type === 'lose' && !aim.note ? 'I like that. Steady is what lasts. Here’s how I’d set it up.' : 'Here’s how I’d set it up.', aim, ...(['lose', 'gain'].includes(aim.type) ? { targets: suggestTargets({ ...data.me, aim }) } : {}) }; }
   if (h.log_weight || h.log_steps || h.today || h.move_to) return { ...m, text: h.today === 'rest' ? 'Of course. Rest is training too.' : h.today === 'short' ? 'Totally fine. Fifteen minutes counts in full.' : h.move_to ? 'Done. No harm in moving things around.' : 'Got it, thank you.', do: h };
+  const sore = /\b(hurt|sore|pain|ache|achy|injur|sprain|strain|pull|faint|dizz)/.test(t) && !/\b(better|gone|no longer|fine now)\b/.test(t) && readLimits(text);
+  if (sore) return { ...m, text: careNote(sore) || 'Sorry to hear that. Don’t push through joint pain. I’ve planned around it. If it’s sharp, swollen, or no better in about a week, have a doctor or physical therapist look at it.', do: { ...h, limits: sore } };
   if (/workout|plan|week|revise/.test(t)) { const plan = buildPlan(data.me, 1 + get().localChat.length); return { ...m, text: `Here’s a fresh plan from my built-in planner. ${plan.why}`, plan }; }
   if (/target|macro|calorie|protein/.test(t) && !/meal|recipe|remaining/.test(t)) { const b = targetBlock(data.me); if (b) return { ...m, text: b }; const r = data.me.targets && /more|less|high|low|cut|bump/.test(t) ? tweakTargets(data.me.targets, t) : { targets: suggestTargets(data.me) }; return { ...m, text: r.note || r.targets.rationale, targets: r.targets }; }
   const left = remaining(data.me.targets, data.food[today()]);
@@ -64,7 +67,7 @@ export default function Coach() {
         {all.map((m) => (m.role === 'me' ? <Bubble key={m.id} who="me">{m.photo && <span className="mb-0.5 flex items-center gap-1.5 text-[13px] text-dusk-500"><Camera size={14} />Photo</span>}{m.text}</Bubble> : <div key={m.id}><Bubble><Text>{m.text}</Text></Bubble><Extras m={m} data={data} /></div>))}
         {busy && <div className="text-dusk-400"><Dots /></div>}<div ref={end} />
       </div>
-      <div className="space-y-2.5 pt-2"><div className="no-bar -mx-4 flex gap-2 overflow-x-auto px-4">{chips.map(([l, t, now]) => <Chip key={l} disabled={busy} className="shrink-0 !min-h-10 !px-3.5 !py-1.5 !text-[14px]" onClick={() => (now || !on ? send(now ? t : 'Give me a new plan') : setDraft(t))}>{l}</Chip>)}</div>
+      <div className="space-y-2.5 pt-2"><div className="no-bar -mx-4 flex gap-2 overflow-x-auto px-4 [@media(hover:hover)_and_(pointer:fine)]:flex-wrap">{chips.map(([l, t, now]) => <Chip key={l} disabled={busy} className="shrink-0 !min-h-10 !px-3.5 !py-1.5 !text-[14px]" onClick={() => (now || !on ? send(now ? t : 'Give me a new plan') : setDraft(t))}>{l}</Chip>)}</div>
         {photo && <div className="flex items-center gap-2"><img src={photo} alt="Attached" className="size-14 rounded-xl object-cover" /><button type="button" aria-label="Remove photo" className="grid size-11 place-items-center text-dusk-400" onClick={() => setPhoto(null)}><X size={18} /></button></div>}
         <Composer placeholder="Message your coach" value={draft} onValue={setDraft} onSend={send} busy={busy} left={on && <><input ref={pick} type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) try { setPhoto(await shrink(f)); } catch { toast('That photo didn’t open.'); } }} /><button type="button" aria-label="Add a photo" onClick={() => pick.current.click()} className="grid size-12 shrink-0 place-items-center rounded-full bg-soft text-dusk-300"><Camera size={21} /></button></>} /></div>
     </div>
