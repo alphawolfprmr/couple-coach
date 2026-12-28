@@ -6,6 +6,7 @@ import { cleanPlan, cleanDay, planFromModel, shapeTargets, suggestTargets, targe
 import { fitName, avoidGroups, uid } from '../shared/library.js';
 import { libOf, isHC, readFoodRecords, readHealth } from '../shared/health.js';
 import { pull } from './garmin.js';
+import { readReadings, sumFood, sumSteps } from '../shared/healthysync.js';
 import { listen, readDays } from '../shared/listen.js';
 import { settleAim, aimText } from '../shared/goal.js';
 import { daysFor, weekIndex, withWeeks } from '../shared/block.js';
@@ -120,7 +121,7 @@ export function createHandler({ store, env = {}, json = respond }) {
   };
   async function wipe(me) {
     for (const p of ['plan', 'favs', 'chat', 'mem', 'react', 'note', 'seen', 'push', 'nudged', 'garmin']) await store.del(`${p}:${me.id}`);
-    for (const p of ['log', 'food', 'over', 'weight', 'move', 'hc']) for (const { k } of await store.list(`${p}:${me.id}:`)) await store.del(`${p}:${me.id}:${k}`);
+    for (const p of ['log', 'food', 'over', 'weight', 'move', 'hc', 'raw']) for (const { k } of await store.list(`${p}:${me.id}:`)) await store.del(`${p}:${me.id}:${k}`);
     if (me.syncKey) await store.del('sync:' + me.syncKey);
   }
 
@@ -230,6 +231,18 @@ export function createHandler({ store, env = {}, json = respond }) {
     for (const [d, v] of Object.entries(by)) { await store.put(`hc:${id}:${d}`, Object.fromEntries(Object.entries(v).slice(-80))); const k = `food:${id}:${d}`; const old = (await store.get(k)) || { entries: [], base: null }; const sum = { cal: 0, p: 0, c: 0, f: 0 }; for (const x of Object.values(v)) for (const m in sum) sum[m] += x[m] || 0; await store.put(k, { ...old, base: Object.keys(v).length ? { ...sum, src: 'MyFitnessPal', at: Date.now() } : old.base?.src === 'MyFitnessPal' ? null : old.base }); }
     await store.put('seen:' + id, { ...(await store.get('seen:' + id)), at: Date.now() }); return Object.keys(by).length ? ['food'] : [];
   }
+  async function takeReadings(id, u, sent, local) { // HealthySync on iPhone. It wants this exact reply, or it keeps resending
+    const r = readReadings(sent, u.tz); const all = (sent.metrics?.length || 0) + (sent.workouts?.length || 0), reply = { ok: true, received: all, duplicates: 0, deleted: r.gone.length }; const lo = addDays(local, -40), hi = addDays(local, 1); const near = (x) => x.date >= lo && x.date <= hi; // its first sync sends years of history, and most of that is let go here
+    const by = {}; let newDay = false; const load = async (d) => { if (by[d]) return by[d]; const v = await store.get(`raw:${id}:${d}`); if (!v && d === local) newDay = true; return (by[d] = v || { s: {}, f: {} }); }; const feet = new Set(), ate = new Set();
+    for (const x of r.steps.filter(near)) { (await load(x.date)).s[x.id] = x.v; feet.add(x.date); } for (const x of r.food.filter(near)) { (await load(x.date)).f[x.id] = x.v; ate.add(x.date); }
+    if (r.gone.length) for (let i = 0; i < 4; i++) { const d = addDays(local, -i), v = await load(d); for (const g of r.gone) { if (g in v.s) { delete v.s[g]; feet.add(d); } if (g in v.f) { delete v.f[g]; ate.add(d); } } const mv = await store.get(`move:${id}:${d}`); if (mv?.workouts?.some((w) => r.gone.includes(w.id))) await store.put(`move:${id}:${d}`, { ...mv, workouts: mv.workouts.filter((w) => !r.gone.includes(w.id)) }); }
+    const got = { days: {}, workouts: r.workouts.filter(near) }; for (const [d, v] of Object.entries(r.totals)) if (near({ date: d })) got.days[d] = { steps: v };
+    for (const d of new Set([...feet, ...ate])) { const v = by[d]; v.s = Object.fromEntries(Object.entries(v.s).slice(-1500)); v.f = Object.fromEntries(Object.entries(v.f).slice(-400)); await store.put(`raw:${id}:${d}`, v); if (feet.has(d)) got.days[d] = { steps: Math.max(got.days[d]?.steps || 0, sumSteps(v.s)) }; }
+    for (const d of ate) { const v = Object.values(by[d].f), k = `food:${id}:${d}`, old = (await store.get(k)) || { entries: [], base: null }; const src = v.length && v.every((x) => /fitness ?pal/i.test(x[2])) ? 'MyFitnessPal' : 'Apple Health'; await store.put(k, { ...old, base: v.length ? { ...sumFood(by[d].f), src, at: Date.now() } : old.base?.src ? null : old.base }); }
+    if (Object.keys(got.days).length || got.workouts.length) await takeIn(id, u, got, local); else if (ate.size) await store.put('seen:' + id, { ...(await store.get('seen:' + id)), at: Date.now() });
+    if (newDay) for (let i = 41; i < 48; i++) await store.del(`raw:${id}:${addDays(local, -i)}`); // single readings aren't needed once the day is well past
+    return reply;
+  }
   const localDay = (u, at = new Date()) => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: u.tz || 'America/New_York' }).format(at); } catch { return iso(at); } };
   async function garmin(u, days, at) { const local = localDay(u, at); const r = await pull(store, env, u.id, local, days); if (r?.got) await takeIn(u.id, u, r.got, local, 'Garmin'); return r; }
   // ---- the coach speaks first ----
@@ -248,12 +261,13 @@ export function createHandler({ store, env = {}, json = respond }) {
     const url = new URL(req.url); const path = url.pathname.replace(/^\/api\//, ''); const secure = url.protocol === 'https:'; const M = req.method;
     try {
       // Apple Shortcuts / Android automations post here with the person's own sync key.
-      if (path === 'health-sync' && M === 'POST') {
+      if ((path === 'health-sync' || path === 'apple-health/sync') && M === 'POST') {
         const key = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
         const link = key && (await store.get('sync:' + (await S.idOf(key))));
         if (!link) { await limit('sync', 60, 10); throw new Oops(401, 'Sync key not recognised'); }
         const u = await store.get('user:' + link.uid); let local; try { local = new Intl.DateTimeFormat('en-CA', { timeZone: u.tz || 'America/New_York' }).format(new Date()); } catch { local = iso(new Date()); }
         const sent = await req.json().catch(() => ({}));
+        if (path === 'apple-health/sync') return json(await takeReadings(link.uid, u, sent, local));
         if (isHC(sent)) return json({ ok: true, saved: await takeFood(link.uid, u, sent, local) });
         return json({ ok: true, saved: await takeIn(link.uid, u, readHealth(sent, local), local) });
       }
