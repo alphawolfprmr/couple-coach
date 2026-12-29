@@ -137,6 +137,10 @@ Every menu opened from another menu has a Back arrow at the top left, and the ph
 
 The log screen opens on one meal and lists what this person usually has then, whole meals first (`usuals` in `shared/foods.js`). The plus adds the usual amount straight away; tapping the row changes the amount first. Search uses the same single list: their own meals and foods, then the databases, with identical store brands shown once (`fold`). A running total and Undo stay at the bottom until Done.
 
+### Sharing a kitchen
+
+Each person's own foods also show up in the other's search and barcode scans, marked with whose they are: name, brand and label numbers only (`homeFoods` in `shared/foods.js`), never amounts, how often or when. One-off foods from a MyFitnessPal import are left out. **Share my foods** in What's shared turns it off. Meals are shared one at a time from the meal itself (`homeMeals`), and stay up to date. The server enforces both, and neither works while **Share my week** is off.
+
 ### Moving over from MyFitnessPal
 
-**Food, Move over from MyFitnessPal** reads the printable diary from MyFitnessPal's own website, copied and pasted by its owner (or saved as a page). `shared/mfp.js` reads it by fixed rules on the device: each food with its usual amount, meals found from foods that keep being logged together, and daily totals for the charts. Every day is added up and compared with MyFitnessPal's own total. No password, no scraping, and nothing is saved until it's reviewed. Days already logged here are never replaced. Saved meals can also be made from any part of the diary with **Save as a meal**. Foods and meals are private to each person.
+**Food, Move over from MyFitnessPal** reads the printable diary from MyFitnessPal's own website, copied and pasted by its owner (or saved as a page). `shared/mfp.js` reads it by fixed rules on the device: each food with its usual amount, meals found from foods that keep being logged together, and daily totals for the charts. Every day is added up and compared with MyFitnessPal's own total. No password, no scraping, and nothing is saved until it's reviewed. Days already logged here are never replaced. Saved meals can also be made from any part of the diary with **Save as a meal**. Diaries are private to each person.
