@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { X, Pause, Play, Minus, Plus } from 'lucide-react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { ChevronLeft, X, Pause, Play, Minus, Plus } from 'lucide-react';
 import { BY_ID, canGoFar, estMiles, fitName, matchByName, detail, kindOfEx } from '../shared/library.js';
 import { DAYS } from '../shared/planner.js';
 import { Face } from './clay.jsx';
@@ -13,8 +13,15 @@ export const Dots = () => <span className="inline-flex gap-1 py-1" role="status"
 export { CoachMark } from './clay.jsx';
 export const Text = ({ children }) => String(children || '').split(/\n{2,}/).map((para, i) => <p key={i} className={i ? 'mt-2.5' : ''}>{para.split(/(\*\*[^*]+\*\*)/).map((t, j) => (t.startsWith('**') && t.endsWith('**') ? <strong key={j} className="font-semibold text-white">{t.slice(2, -2)}</strong> : <span key={j} className="whitespace-pre-line">{t}</span>))}</p>);
 
-export function Sheet({ title, onClose, children, foot, head, tall }) {
-  const ref = useRef(); const close = useRef(onClose); close.current = onClose;
+// The phone's own Back button closes what's on top, one step at a time, instead of leaving the app.
+const backs = []; let guard = false; const arm = () => { if (!guard) { guard = true; history.pushState({ coach: 1 }, ''); } };
+export function useBack(fn, on = true) { const f = useRef(fn); f.current = fn; useEffect(() => { if (!on) return; const me = () => f.current(); backs.push(me); arm(); return () => { backs.splice(backs.indexOf(me), 1); }; }, [on]); }
+if (typeof window !== 'undefined') window.addEventListener('popstate', () => { guard = false; const top = backs.at(-1); if (!top) { history.back(); return; } top(); setTimeout(() => { if (backs.length) arm(); }, 60); });
+export const BackTo = createContext(null); // set when one menu was opened from another
+// Brings something that just opened into view, clear of the tab bar.
+export const show = (el) => el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+export function Sheet({ title, onClose, children, foot, head, tall, onBack }) {
+  const ref = useRef(); const close = useRef(onClose); close.current = onClose; const from = useContext(BackTo); const back = onBack || from; useBack(back || onClose);
   useEffect(() => {
     const was = document.activeElement; ref.current?.focus({ preventScroll: true }); const k = (e) => { if (e.key === 'Escape') close.current(); };
     document.addEventListener('keydown', k); document.body.style.overflow = 'hidden';
@@ -23,7 +30,7 @@ export function Sheet({ title, onClose, children, foot, head, tall }) {
   return (
     <div className="fade fixed inset-0 z-[55] flex items-end justify-center bg-[#0d0920]/75" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={cx('sheet flex max-h-[92dvh] w-full max-w-[480px] flex-col rounded-t-[28px] bg-card outline-none', tall && 'h-[92dvh]')}>
-        <div className="flex items-center justify-between gap-3 px-5 pb-2 pt-4">{head || <h2 className="text-lg font-semibold">{title}</h2>}<button type="button" aria-label="Close" onClick={onClose} className="-mr-2 grid size-11 place-items-center rounded-full text-dusk-400 active:bg-soft"><X size={22} /></button></div>
+        <div className="flex items-center justify-between gap-3 px-5 pb-2 pt-4"><div className="flex min-w-0 flex-1 items-center gap-1">{back && <button type="button" aria-label="Back" onClick={() => back()} className="-ml-3 grid size-11 shrink-0 place-items-center rounded-full text-dusk-200 active:bg-soft"><ChevronLeft size={24} /></button>}{head || <h2 className="min-w-0 text-lg font-semibold leading-snug">{title}</h2>}</div><button type="button" aria-label="Close" onClick={onClose} className="-mr-2 grid size-11 place-items-center rounded-full text-dusk-400 active:bg-soft"><X size={22} /></button></div>
         <div className="flex-1 overflow-y-auto px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">{children}</div>
         {foot && <div className="border-t border-edge px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">{foot}</div>}
       </div>
@@ -91,9 +98,9 @@ export const PlanDays = ({ plan }) => (
       <div className="min-w-0">{day.rest ? <p className="text-[15px] text-dusk-500">Rest</p> : <><p className="text-[15px] font-medium text-dusk-100">{day.title}</p><p className="text-[13px] leading-relaxed text-dusk-400">{day.ex.map((e) => `${e.name} ${detail(e)}`).join(', ')}</p></>}</div></div>); })}</div>
 );
 export const Bar = ({ label, now, goal, unit = 'g', color = 'bg-mint' }) => (
-  <div><div className="mb-1.5 flex items-baseline justify-between gap-2 text-[15px]"><span className="text-dusk-300">{label}</span><span className="tabular-nums text-dusk-400">{goal ? <><span className="font-semibold text-dusk-100">{now}</span> of {goal}{unit}</> : <span className="font-semibold text-dusk-100">{now}{unit}</span>}</span></div>
+  <div><div className="mb-1.5 flex items-baseline justify-between gap-2 text-[15px]"><span className="text-dusk-300">{label}</span><span className="tabular-nums text-dusk-400">{goal ? <><span className="font-semibold text-dusk-100">{Math.round(now).toLocaleString()}</span> of {goal.toLocaleString()}{unit}</> : <span className="font-semibold text-dusk-100">{now}{unit}</span>}</span></div>
     {goal ? <div className="h-2 overflow-hidden rounded-full bg-dusk-800" role="progressbar" aria-label={label} aria-valuenow={now} aria-valuemax={goal}><div className={cx('h-full rounded-full transition-[width] duration-500', color)} style={{ width: `${Math.min(100, (now / goal) * 100)}%` }} /></div> : null}
-    {goal ? <p className="mt-1 text-[13px] tabular-nums text-dusk-500">{now < goal ? `${goal - now}${unit} left` : 'All set for today'}</p> : null}</div>
+    {goal ? <p className="mt-1 text-[13px] tabular-nums text-dusk-500">{now < goal ? `${Math.round(goal - now).toLocaleString()}${unit} left` : 'All set for today'}</p> : null}</div>
 );
 export const Toggle = ({ on, onChange, label }) => <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={cx('relative h-8 w-[52px] before:absolute before:-inset-2 shrink-0 rounded-full transition-colors', on ? 'bg-mint' : 'bg-dusk-700')}><span className={cx('absolute left-1 top-1 size-6 rounded-full bg-white transition-transform', on && 'translate-x-5')} /></button>;
 export async function shrink(file, max = 1024) {

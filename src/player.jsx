@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { X, Check, ChevronLeft, SkipForward, ArrowDown, ArrowUp, HeartCrack, Volume2, VolumeX } from 'lucide-react';
-import { Btn, Chip, CoachMark, Cues, Demo, Pic, cx } from './ui.jsx';
+import { Btn, Chip, CoachMark, Cues, Demo, Pic, cx, useBack } from './ui.jsx';
 import { dayFor, editDay, logFor, save, set, setNow, toast, toggleDone, useStore, writeSet } from './store.js';
 import { SetLog } from './exercise.jsx';
 import { Why } from './why.jsx';
@@ -39,6 +39,7 @@ export default function Player({ date }) {
   const timed = Math.min(240, Math.round((Date.now() - t0.current) / 6e4)); const [mins, setMins] = useState(null); const est = Math.max(1, log.est || 0); const shownMins = mins ?? Math.max(log.mins || 0, timed >= est * 0.5 ? timed : est);
   const finish = (feel) => { save.log(date, { ...logFor(data, date, day), title: day.title, total: day.ex.length, finished: true, feel, note: note.trim(), mins: shownMins }); set({ player: null }); toast({ easy: 'Noted. We’ll build from here.', right: 'Perfect. That’s the sweet spot.', tough: 'Thanks for telling me. I’ll keep that in mind.' }[feel] || 'Saved. Well done.'); };
 
+  const leave = () => { set({ player: null }); if (log.done.length && !log.finished) toast('Saved. Pick it up any time today.'); }; useBack(leave);
   if (phase === 'end') {
     const lb = volume(log); const best = lifts(data.logs).filter((l) => l.pts.length > 1 && l.pts.at(-1).d === date && l.pts.at(-1).top > Math.max(...l.pts.slice(0, -1).map((q) => q.top))); const bits = ['#e0431f', '#1f63e0', '#6d38d6', '#ffb084', '#fdf7f0'];
     return (
@@ -53,7 +54,7 @@ export default function Player({ date }) {
   if (!ex) { if (phase !== 'end') setTimeout(() => (day.ex.length ? go(Math.min(i, day.ex.length - 1)) : set({ player: null })), 0); return null; }
   return (
     <div className="fade fixed inset-0 z-50 mx-auto flex max-w-[480px] flex-col bg-ink pt-[env(safe-area-inset-top)]">
-      <header className="flex items-center gap-3 px-3 py-2.5"><button type="button" aria-label="Close workout. Your progress is saved." onClick={() => { set({ player: null }); if (log.done.length && !log.finished) toast('Saved. Pick it up any time today.'); }} className="grid size-11 place-items-center rounded-full text-dusk-300 active:bg-soft"><X size={24} /></button>
+      <header className="flex items-center gap-3 px-3 py-2.5"><button type="button" aria-label="Close workout. Your progress is saved." onClick={leave} className="grid size-11 place-items-center rounded-full text-dusk-300 active:bg-soft"><X size={24} /></button>
         <div className="flex flex-1 gap-1">{day.ex.map((e, n) => <button type="button" key={e.id} aria-label={`Go to ${e.name}`} onClick={() => go(n)} className="flex h-11 flex-1 items-center"><span className={cx('h-2 w-full rounded-full', log.done.includes(e.id) ? 'pop bg-mint' : n === i ? 'bg-glow-400' : 'bg-dusk-700')} /></button>)}</div><button type="button" onClick={() => { rest.stop(); work.stop(); setPhase('go'); set({ sheet: { kind: 'hurt', date } }); }} className="flex min-h-11 shrink-0 items-center gap-1 rounded-full bg-soft px-3 text-[14px] font-semibold text-glow-300"><HeartCrack size={16} />This hurts</button></header>
       <div ref={top} className="flex-1 space-y-4 overflow-y-auto px-5 pb-6">
         <Demo key={ex.id + ex.lib} ex={ex} height={Math.min(300, window.innerHeight * 0.34)} />
@@ -71,7 +72,7 @@ export default function Player({ date }) {
         {phase === 'rest' ? <div className="flex items-center gap-4 max-[359px]:gap-2"><button type="button" aria-label="Workout sounds" className="flex-1 text-left" onClick={() => set({ sheet: { kind: 'sound' } })}><span className="flex items-center gap-1.5 text-[15px] text-dusk-300">{sound().kind === 'off' ? <VolumeX size={17} /> : <Volume2 size={17} />}<span className="whitespace-nowrap"><span className="max-[359px]:hidden">Rest, then set </span><span className="hidden max-[359px]:inline">Set </span>{Math.min(total, sets + 1)}</span></span><span className="block text-4xl font-bold tabular-nums">{clock(rest.left)}</span></button><Btn className="whitespace-nowrap" onClick={() => rest.start(rest.left + 20)}>+20 sec</Btn><Btn kind="white" className="whitespace-nowrap" onClick={() => { rest.stop(); setPhase('go'); }}>I’m ready</Btn></div>
           : work.on ? <div className="flex items-center gap-4"><p className="flex-1 text-5xl font-bold tabular-nums text-glow-300">{clock(work.left)}</p><Btn onClick={work.stop}>Pause</Btn><Btn kind="main" onClick={() => { work.stop(); oneMore(); }}>Done</Btn></div>
             : <div className="flex items-center gap-2.5"><button type="button" aria-label="Previous move" disabled={!i} onClick={() => go(i - 1)} className="grid size-14 place-items-center rounded-2xl bg-soft text-dusk-300 disabled:opacity-30"><ChevronLeft size={24} /></button>
-              {ex.mi ? <Btn kind="main" className="!min-h-14 flex-1 text-[17px]" onClick={() => oneMore()}>I did my {detail(ex)}</Btn> : ex.mins || ex.secs ? <Btn kind="main" className="!min-h-14 flex-1 text-[17px]" onClick={() => { if (!ex.mins && sets >= total) return next(); work.start(work.left > 0 && sets === 0 && work.left < (ex.secs || ex.mins * 60) ? work.left : ex.secs || ex.mins * 60); }}>{ex.mins ? `Start ${ex.mins} min` : sets >= total ? 'Next move' : `Start set ${sets + 1}`}</Btn> : <Btn kind="main" className="!min-h-14 flex-1 text-[17px]" onClick={() => oneMore()}>{sets >= total ? 'Next move' : `Finished set ${sets + 1}`}</Btn>}
+              {ex.mi ? <Btn kind="main" className="!min-h-14 flex-1 text-[17px]" onClick={() => oneMore()}>I did my {detail(ex).replace(/ at .*/, '')}</Btn> : ex.mins || ex.secs ? <Btn kind="main" className="!min-h-14 flex-1 text-[17px]" onClick={() => { if (!ex.mins && sets >= total) return next(); work.start(work.left > 0 && sets === 0 && work.left < (ex.secs || ex.mins * 60) ? work.left : ex.secs || ex.mins * 60); }}>{ex.mins ? `Start ${ex.mins} min` : sets >= total ? 'Next move' : `Start set ${sets + 1}`}</Btn> : <Btn kind="main" className="!min-h-14 flex-1 text-[17px]" onClick={() => oneMore()}>{sets >= total ? 'Next move' : `Finished set ${sets + 1}`}</Btn>}
               <button type="button" aria-label={ex.mins && !ex.mi ? 'Mark done and go on' : 'Skip to the next move'} onClick={() => (ex.mins && !ex.mi ? oneMore() : next())} className="grid size-14 place-items-center rounded-2xl bg-soft text-dusk-300">{ex.mins && !ex.mi ? <Check size={24} /> : <SkipForward size={22} />}</button></div>}
       </footer>
     </div>

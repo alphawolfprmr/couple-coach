@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { WifiOff } from 'lucide-react';
 import './app.css';
-import { Btn, CoachMark, Dots, Sheet, cx } from './ui.jsx';
+import { Btn, CoachMark, Dots, Sheet, cx, BackTo, useBack } from './ui.jsx';
 import { DEMO, api, boot, flush, local, pending, refresh, set, toast, today, useStore } from './store.js';
 import Onboarding from './onboarding.jsx'; import Today from './today.jsx'; import Week, { AddSheet, DaySheet } from './week.jsx'; import Coach, { CheckIn, loadPlan } from './coach.jsx'; import Player from './player.jsx'; import Food from './food.jsx'; import Progress, { Weigh } from './progress.jsx'; import { ExSheet } from './exercise.jsx'; import { Steps } from './movement.jsx'; import { Hurt } from './hurt.jsx'; import { Icon } from './clay.jsx'; import { MedalShow, checkMedals } from './medals.jsx'; import { keepSafe } from './protect.js'; import { GamePlan } from './prompts.jsx'; import { SoundSheet } from './soundsheet.jsx';
 import { Hello } from './hello.jsx'; import { Sources } from './why.jsx'; import { Weeks } from './month.jsx'; import { buildWeeks } from '../shared/block.js';
@@ -14,29 +14,32 @@ import { BringSheet } from './bring.jsx';
 import { CountSheet, FixSheet, RecapSheet } from './recap.jsx';
 import { RoutineSheet } from './routines.jsx';
 import { Apps, GarminSheet, MfpSheet, PaidSheet, WatchSheet } from './connect.jsx';
-import Settings, { About, Help, Phones, Privacy, Confirm, Device, Install, Invite, Memory, Targets, installed } from './settings.jsx';
+import Settings, { About, Help, Privacy, Confirm, Device, Install, Invite, Memory, Targets, installed } from './settings.jsx';
 import { buildPlan } from '../shared/planner.js';
 
 const TABS = [['today', 'Today', 'home'], ['week', 'Workouts', 'moves'], ['coach', 'Coach'], ['food', 'Food', 'bowl'], ['progress', 'Progress', 'bars']];
 function SignIn() {
   const [c, setC] = useState(''); const [busy, setBusy] = useState(false);
   const go = async (e) => { e.preventDefault(); setBusy(true); try { await api('POST', 'use-code', { code: c }); await boot(); } catch (x) { toast(x.message); } setBusy(false); };
-  return <form onSubmit={go} className="mx-auto flex min-h-dvh max-w-[480px] flex-col justify-center gap-5 bg-ink px-6"><CoachMark size={52} /><div><h1 className="text-[32px] font-bold leading-tight">Welcome back</h1><p className="mt-2 text-[16px] leading-relaxed text-dusk-400">Enter a sign-in code or your backup key. To get a code, open Coach where you’re already signed in, then tap the gear on Today, Phones and backup, Use on another device.</p></div><input className="field text-center text-xl uppercase tracking-widest" autoCapitalize="characters" autoComplete="off" autoCorrect="off" aria-label="Sign-in code" placeholder="ABC DEF" value={c} onChange={(e) => setC(e.target.value)} /><Btn type="submit" kind="main" busy={busy} disabled={c.replace(/\W/g, '').length < 6}>Continue</Btn><p className="text-[15px] text-dusk-500">New here? Ask your partner to send you an invite link.</p></form>;
+  return <form onSubmit={go} className="mx-auto flex min-h-dvh max-w-[480px] flex-col justify-center gap-5 bg-ink px-6"><CoachMark size={52} /><div><h1 className="text-[32px] font-bold leading-tight">Welcome back</h1><p className="mt-2 text-[16px] leading-relaxed text-dusk-400">Enter a sign-in code or your backup key. To get a code, open Coach where you’re already signed in, then tap the gear on Today and choose Another phone and backup.</p></div><input className="field text-center text-xl uppercase tracking-widest" autoCapitalize="characters" autoComplete="off" autoCorrect="off" aria-label="Sign-in code" placeholder="ABC DEF" value={c} onChange={(e) => setC(e.target.value)} /><Btn type="submit" kind="main" busy={busy} disabled={c.replace(/\W/g, '').length < 6}>Continue</Btn><p className="text-[15px] text-dusk-500">New here? Ask your partner to send you an invite link.</p></form>;
 }
 function Rebuild({ close }) {
   const { data } = useStore(); const [plan, setPlan] = useState(null); const [busy, setBusy] = useState(false);
   const go = async () => { setBusy(true); await flush(); try { setPlan((await api('POST', 'coach/plan', { mode: 'revise', text: 'My details just changed. Rebuild my week around them.' })).plan); } catch { setPlan(buildPlan(data.me)); } setBusy(false); };
   return <Sheet title={plan ? 'Your updated plan' : 'Saved. Rebuild your plan too?'} onClose={close} foot={<div className="flex gap-2.5"><Btn onClick={close}>Keep my current plan</Btn><Btn kind="main" className="flex-1" busy={busy} onClick={plan ? () => loadPlan(plan) : go}>{plan ? 'Load it' : 'Rebuild it'}</Btn></div>}>{plan ? <><p className="pb-2 text-[16px] text-dusk-300">{plan.why}</p><Weeks preview plan={{ ...plan, startedOn: today(), weeks: buildWeeks(plan.days, data.me) }} /></> : <p className="pb-3 pt-1 text-[16px] text-dusk-300">Those changes affect your workouts. I can fit a new plan around them, and you’ll see it before anything changes.</p>}</Sheet>;
 }
+const HUBS = ['help', 'apps', 'gameplan', 'sync', 'routine', 'food']; // menus that lead to other menus
 function Sheets() {
-  const sh = useStore((s) => s.sheet); if (!sh) return null; const close = () => set({ sheet: null }); const M = { food: Food, entry: EntrySheet, meal: MealSheet, move: MoveSheet, foodkey: KeySheet, ex: ExSheet, weigh: Weigh, steps: Steps, hurt: Hurt, hello: Hello, sound: SoundSheet, gameplan: GamePlan, sources: Sources, watch: WatchSheet, garmin: GarminSheet, routine: RoutineSheet, recap: RecapSheet, count: CountSheet, bring: BringSheet, fix: FixSheet, paidsync: PaidSheet, checkin: CheckIn, add: AddSheet, day: DaySheet, about: About, privacy: Privacy, apps: Apps, phones: Phones, help: Help, targets: Targets, memory: Memory, invite: Invite, install: Install, device: Device, sync: MfpSheet, rebuild: Rebuild }[sh.kind];
+  const sh = useStore((s) => s.sheet); const past = useRef({ now: null, up: [] }); const h = past.current;
+  if (sh !== h.now) { if (!sh) h.up = []; else if (h.up.at(-1) === sh) h.up = h.up.slice(0, -1); else h.up = h.now && HUBS.includes(h.now.kind) && h.now.kind !== sh.kind ? [...h.up, h.now] : []; h.now = sh; }
+  const up = h.up.at(-1); if (!sh) return null; const close = () => set({ sheet: null }); const M = { food: Food, entry: EntrySheet, meal: MealSheet, move: MoveSheet, foodkey: KeySheet, ex: ExSheet, weigh: Weigh, steps: Steps, hurt: Hurt, hello: Hello, sound: SoundSheet, gameplan: GamePlan, sources: Sources, watch: WatchSheet, garmin: GarminSheet, routine: RoutineSheet, recap: RecapSheet, count: CountSheet, bring: BringSheet, fix: FixSheet, paidsync: PaidSheet, checkin: CheckIn, add: AddSheet, day: DaySheet, about: About, privacy: Privacy, apps: Apps, help: Help, targets: Targets, memory: Memory, invite: Invite, install: Install, device: Device, sync: MfpSheet, rebuild: Rebuild }[sh.kind];
   if (sh.kind === 'install' && sh.first && (installed() || DEMO)) return null;
-  return M ? <M key={sh.kind} {...sh} close={close} /> : <Confirm kind={sh.kind} close={close} />;
+  return <BackTo.Provider value={up ? () => set({ sheet: up }) : null}>{M ? <M key={sh.kind} {...sh} close={close} /> : <Confirm kind={sh.kind} close={close} />}</BackTo.Provider>;
 }
 function App() {
   const s = useStore(); const [, tick] = useState(0);
   useEffect(() => { const go = (g) => { if (['today', 'coach', 'week'].includes(g)) set({ tab: g }); }; if (/^#(today|coach|week)$/.test(location.hash)) { go(location.hash.slice(1)); history.replaceState(null, '', '/'); } navigator.serviceWorker?.addEventListener?.('message', (e) => go(e.data?.go)); boot(); let day = today(); const wake = () => { if (document.hidden) return; if (today() !== day) { day = today(); tick((n) => n + 1); } if (['app'].includes(useStoreNow().phase)) refresh(); }; document.addEventListener('visibilitychange', wake); window.addEventListener('online', wake); const i = setInterval(wake, 90000); return () => { document.removeEventListener('visibilitychange', wake); window.removeEventListener('online', wake); clearInterval(i); }; }, []);
-  useEffect(() => { window.scrollTo(0, 0); }, [s.tab]);
+  useEffect(() => { window.scrollTo(0, 0); }, [s.tab]); useBack(() => set({ tab: 'today' }), s.phase === 'app' && s.tab !== 'today' && !s.sheet && !s.player);
   useEffect(() => { if (s.phase === 'app' && !s.sheet && !s.player) { const r = keepSafe(); if (r) set({ kept: r }); } }, [s.phase, !!s.sheet, !!s.player, s.data?.me.limits]);
   useEffect(() => { if (s.phase === 'app' && !s.sheet && !s.player) checkMedals(); }, [s.phase, !!s.sheet, !!s.player, s.data?.logs, s.data?.foodDays]);
   const Tab = { today: Today, week: Week, coach: Coach, food: FoodTab, progress: Progress, settings: Settings }[s.tab];

@@ -198,6 +198,10 @@ export function createHandler({ store, env = {}, json = respond }) {
       const r = await askCoach('food', await coachCtx(who, today), says(txt(b.text, 600) || 'Here’s what I ate.', b.image));
       return { items: (r.items || []).slice(0, 5).map((x) => ({ id: uid(), ...meal(x) })), note: txt(r.note, 200) };
     },
+    async names(who, b, today) { // short everyday names for saved meals
+      const l = (Array.isArray(b.meals) ? b.meals : []).slice(0, 60).map((m) => (Array.isArray(m) ? m : []).slice(0, 14).map((x) => txt(x, 60)).filter(Boolean)); if (!l.length) throw new Oops(400, 'There’s nothing to name yet.');
+      const r = await askCoach('names', { me: who.me, today }, says(l.map((m, i) => `${i + 1}. ${m.join('; ')}`).join('\n'))); const n = (r.names || []).map((x) => txt(x, 40)); if (n.length !== l.length) throw new Oops(502, 'That didn’t come out right. Try again in a minute.'); const seen = new Set(); return { names: n.map((x) => { const k = x.toLowerCase(); if (!x || seen.has(k)) return ''; seen.add(k); return x[0].toUpperCase() + x.slice(1); }) };
+    },
     async label(who, b, today) { // copy a nutrition label, word for word
       if (targetBlock(who.me)) throw new Oops(400, 'I’m keeping numbers out of this for you.'); if (!b.image) throw new Oops(400, 'Take a photo of the nutrition label first.');
       const r = await askCoach('label', { me: who.me, today }, says('Copy this nutrition label.', b.image)); const v = (x, hi) => Math.min(hi, Math.max(0, Math.round((Number(x) || 0) * 10) / 10)); if (!r.readable) throw new Oops(422, 'I couldn’t read that label. Try again closer up, with good light, or type it in.');

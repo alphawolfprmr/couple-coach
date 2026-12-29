@@ -301,3 +301,6 @@ test('the usual list puts this meal first, and store brands of one food show onc
   const oat = (brand, cal = 375, g = 40) => ({ id: brand, name: 'Rolled Oats', brand, code: '', u: 'g', per: { cal, p: cal && 12.5, c: cal && 67.5, f: cal && 7.5 }, sizes: [{ l: '1/2 cup', g }], src: 'USDA', plain: false }); const l = [oat('Acme'), oat('Bestco'), oat('Corner'), oat('Empty', 0), oat('Rich', 420)];
   const f = F.fold(l, 'rolled oats'); assert.deepEqual(f.map((x) => [x.brand, x.also]), [['', 3], ['Rich', undefined]]); assert.deepEqual(F.fold(l, 'corner rolled oats').map((x) => x.brand).sort(), ['', 'Corner', 'Rich']); assert.equal(F.entryOf(f[0], 1, F.units(f[0])[0]).name, 'Rolled Oats'); assert.equal(F.cleanOwn([own('Eggs', 'b', 5)])[0].m, 'b');
 });
+test('Coach names saved meals, one name for each', async () => {
+  const { a } = await couple(); const r = await a('POST', 'coach/names', { meals: [['Rolled Oats', 'Milk'], ['Chicken breast', 'Tortilla']] }); assert.equal(r.names.length, 2); assert.match(r.names[0], /^Bowl of rolled oats/); await assert.rejects(async () => { const x = await a('POST', 'coach/names', { meals: [] }); if (x.error || x.status >= 400) throw new Error('no'); });
+});

@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Camera, ChevronDown, ChevronRight, ScanBarcode, Search, X } from 'lucide-react';
 import { Detail, LabelSheet, Row, Scan } from './find.jsx';
-import { MealSheet } from './meals.jsx';
+import { MealSheet, nameMeals, unnamed } from './meals.jsx';
 import { amountText, entryOf, fold, mealSum, usual, usuals } from '../shared/foods.js';
-import { Btn, Card, Chip, Dots, Sheet, shrink, cx } from './ui.jsx';
+import { Btn, Card, Chip, Dots, Sheet, show, shrink, cx } from './ui.jsx';
 import { DEMO, api, coachOn, save, set, targetsFor, toast, today, useStore } from './store.js';
 import { Coachy } from './clay.jsx';
 import { burst, buzz, useCount } from './joy.js';
@@ -18,7 +18,6 @@ export const line = (m) => (m.amt ? `${m.amt}. ` : '') + `${Number(m.cal).toLoca
 const short = (n) => n.split(',')[0].slice(0, 40);
 const N = [['cal', 'Calories'], ['p', 'Protein (g)'], ['c', 'Carbs (g)'], ['f', 'Fat (g)']];
 const Nums = ({ v, on }) => <div className="grid grid-cols-2 gap-2.5">{N.map(([k, l]) => <label key={k} className="text-[13px] text-dusk-400">{l}<input inputMode="numeric" className="field mt-1" value={v[k] ?? ''} onChange={(e) => on({ ...v, [k]: e.target.value.replace(/\D/g, '') })} /></label>)}</div>;
-const show = (el) => el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); // so what just opened isn't below the edge
 const ints = (v) => Object.fromEntries(N.map(([k]) => [k, parseInt(v[k], 10) || 0]));
 
 // The running tally while logging. It never comments on eating too much or too little.
@@ -36,6 +35,7 @@ export default function FoodSheet({ close, date = today(), meal, image, mode: mo
   useEffect(() => { if (!data.foodKey || q.length < 3 || q.split(/\s+/).length > 7 || latest.current === q) return; const i = setTimeout(() => find(q), 500); return () => clearTimeout(i); }, [q]); // results as they type, once the full database is on
   const add = (items, key, at) => { setLog((l) => [...l, { f, key }]); addFood(data, items, date, m); buzz(30); if (at) burst(at, { n: 10, far: 46 }); if (q) { setText(''); setHits(null); latest.current = ''; } };
   const undo = () => { const l = log.at(-1); if (!l) return; save.food(date, l.f); setLog(log.slice(0, -1)); };
+  const [naming, setNaming] = useState(false); const tidy = async () => { setNaming(true); try { const l = unnamed(data.meals), done = new Map((await nameMeals(l)).map((x) => [x.id, x.name])), old = data.meals; save.meals(old.map((x) => (done.has(x.id) ? { ...x, name: done.get(x.id) } : x))); toast(`Renamed ${l.length} meals`, () => save.meals(old)); } catch (e) { toast(e.offline ? 'You’re offline. Try again when you have a connection.' : e.message); } setNaming(false); };
   async function estimate() { setBusy(true); try { const r = await api('POST', 'coach/food', { text, image: photo }); setFound({ ...r, items: r.items.map((x) => ({ ...x, k: 1 })) }); } catch (e) { toast(e.offline ? 'You’re offline. You can type the numbers in instead.' : e.message); setWays(true); setMode('one'); } setBusy(false); }
   const scaled = (x) => ({ ...x, cal: Math.round(x.cal * x.k), p: Math.round(x.p * x.k), c: Math.round(x.c * x.k), f: Math.round(x.f * x.k) });
   // Everything they could tap, as one list: what they usually have first, then the database.
@@ -60,7 +60,7 @@ export default function FoodSheet({ close, date = today(), meal, image, mode: mo
     {photo && !found && <div className="flex items-center gap-4 rounded-3xl bg-soft p-3"><img src={photo} alt="Your meal" className="size-24 rounded-2xl object-cover" /><div className="flex-1 space-y-1"><Btn kind="main" className="w-full" busy={busy} onClick={estimate}>Let Coach estimate it</Btn><Btn kind="bare" className="w-full" onClick={() => setPhoto(null)}>Remove photo</Btn></div></div>}
     {found && <Card className="rise space-y-3 !bg-ink">{found.items.length ? found.items.map((x, i) => <div key={x.id || i} className="space-y-2"><div className="flex items-start justify-between gap-2"><div><p className="text-[16px] font-medium">{x.name}</p>{!hide && <p className="text-[14px] tabular-nums text-dusk-300">{line(scaled(x))}</p>}</div><button type="button" aria-label={`Remove ${x.name}`} className="grid size-11 shrink-0 place-items-center text-dusk-400" onClick={() => setFound({ ...found, items: found.items.filter((_, n) => n !== i) })}><X size={18} /></button></div><div className="flex gap-1.5">{[[0.5, 'Half'], [1, 'As is'], [1.5, '1½'], [2, 'Double']].map(([k, l]) => <Chip key={k} on={x.k === k} className="!min-h-10 flex-1 !px-1 !text-[14px]" onClick={() => setFound({ ...found, items: found.items.map((y, n) => (n === i ? { ...y, k } : y)) })}>{l}</Chip>)}</div></div>) : <p className="text-[15px] text-dusk-300">I couldn’t spot any food there. Try describing it.</p>}<p className="text-[14px] leading-snug text-dusk-300">{found.note} This is an estimate, and close enough is good enough.</p><div className="flex gap-2.5"><Btn onClick={() => setFound(null)}>Try again</Btn><Btn kind="main" className="flex-1" disabled={!found.items.length} onClick={() => { add(found.items.map(scaled)); setFound(null); setText(''); setPhoto(null); }}>Add to {name}</Btn></div></Card>}
     {!photo && !found && <>
-      {!q && own.length > 0 && <h3 className="-mb-1 text-[15px] font-semibold text-dusk-300">{mine.some((r) => r.here) ? `Your usual ${name}` : 'What you usually have'}</h3>}
+      {!q && own.length > 0 && <div className="-mb-1 flex items-center justify-between gap-3"><h3 className="text-[15px] font-semibold text-dusk-300">{mine.some((r) => r.here) ? `Your usual ${name}` : 'What you usually have'}</h3>{on && unnamed(data.meals).length > 1 && <button type="button" disabled={naming} onClick={tidy} className="-my-2.5 min-h-11 text-[15px] font-semibold text-glow-300">{naming ? <Dots /> : 'Shorter names'}</button>}</div>}
       {!q && !own.length && <p className="text-[16px] leading-relaxed text-dusk-200">Search for what you had{on ? ', take a photo of it,' : ''} or scan the package. Next time it’ll be right here, one tap away.</p>}
       {(shown.length > 0 || list?.length > 0) && <div className="divide-y divide-edge">{shown.map(row)}{list?.slice(0, more ? 25 : 7).map(dbRow)}</div>}
       {(own.length > cut || (list?.length || 0) > 7) && !more && <Btn kind="bare" className="w-full" onClick={() => setMore(true)}>Show more</Btn>}

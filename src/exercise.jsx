@@ -1,11 +1,11 @@
 // One exercise, everywhere it appears: the row, the set log, and the full how-to sheet.
 import React, { useState } from 'react';
-import { Check, ChevronRight, Clock, HeartCrack, Trash2 } from 'lucide-react';
-import { Btn, Chip, Cues, Demo, DoseEditor, Pic, Sheet, cx } from './ui.jsx';
+import { Check, ChevronDown, ChevronRight, Clock, HeartCrack, MessageCircle, Repeat, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { Btn, Cues, Demo, DoseEditor, Pic, Sheet, cx, show } from './ui.jsx';
 import { dayFor, editDay, logFor, set, setNow, toast, toggleDone, today, useStore, writeSet } from './store.js';
 import { BY_ID, alternatives, detail, swapTo } from '../shared/library.js';
 import { fromIso } from '../shared/planner.js';
-import { Face, Icon } from './clay.jsx';
+import { Icon } from './clay.jsx';
 import { burst, buzz } from './joy.js';
 import { Why } from './why.jsx';
 import { whyMove, whyWeight } from '../shared/why.js';
@@ -47,13 +47,19 @@ export function SetLog({ ex, date, onSet }) {
 }
 
 export const HurtBtn = ({ date }) => <button type="button" onClick={() => set({ sheet: { kind: 'hurt', date } })} className="inline-flex min-h-11 items-center gap-1.5 text-[15px] font-medium text-glow-300"><HeartCrack size={17} />This hurts</button>;
+const Opt = ({ I, children, on, ...p }) => <button type="button" aria-expanded={on} className="flex min-h-14 w-full items-center gap-3.5 text-left text-[16px] font-medium" {...p}><I size={20} className="shrink-0 text-glow-300" /><span className="flex-1">{children}</span>{on !== undefined ? <ChevronDown size={19} className={cx('shrink-0 text-dusk-500 transition-transform', on && 'rotate-180')} /> : <ChevronRight size={19} className="shrink-0 text-dusk-500" />}</button>;
 export function ExSheet({ date, id, ex: given, readOnly, close }) {
-  const { data } = useStore(); const day = dayFor(data, date); const ex = given || day.ex.find((e) => e.id === id); const [edit, setEdit] = useState(false); if (!ex) return null;
-  const done = logFor(data, date, day).done.includes(ex.id); const alts = readOnly ? [] : alternatives(ex, data.me); const put = (fn) => editDay(date, (d) => ({ ...d, ex: d.ex.map((y) => (y.id === ex.id ? fn(y) : y)) }));
+  const { data } = useStore(); const day = dayFor(data, date); const ex = given || day.ex.find((e) => e.id === id); const [open, setOpen] = useState(null); if (!ex) return null; const flip = (k) => () => setOpen(open === k ? null : k);
+  const done = logFor(data, date, day).done.includes(ex.id); const alts = readOnly ? [] : alternatives(ex, data.me).slice(0, 4); const put = (fn) => editDay(date, (d) => ({ ...d, ex: d.ex.map((y) => (y.id === ex.id ? fn(y) : y)) }));
   return <Sheet title={ex.name} onClose={close} foot={!readOnly && <Btn kind={done ? 'soft' : 'main'} className="w-full" onClick={() => { toggleDone(date, ex.id); if (!done) close(); }}>{done ? 'Mark as not done' : 'Mark as done'}</Btn>}>
-    <div className="space-y-5"><Demo ex={ex} /><Cues ex={ex} />{!readOnly && <div className="flex flex-wrap items-start gap-x-6"><Why why={whyMove(ex, data.me)} label="Why this move?" /><HurtBtn date={date} /><button type="button" onClick={() => set({ sheet: null, player: null, tab: 'coach', coachDraft: `About the ${ex.name}: ` })} className="inline-flex min-h-11 items-center gap-1.5 text-[15px] font-medium text-glow-300"><Face size={24} />Ask your coach</button></div>}
-      {!readOnly && (ex.mins ? <p className="flex items-center gap-2.5 text-[17px] font-semibold"><Clock size={20} className="text-glow-300" />{detail(ex)}</p> : <div><h3 className="mb-2.5 font-head text-lg font-semibold">Your sets</h3><SetLog ex={ex} date={date} /></div>)}
-      {!readOnly && <div className="space-y-3"><h3 className="font-head text-lg font-semibold">Not for you today?</h3>{alts.length > 0 && <><p className="text-[15px] text-dusk-300">Swap it for one of these:</p><div className="grid grid-cols-2 gap-2">{alts.slice(0, 4).map((a) => <button type="button" key={a.id} className="flex items-center gap-2.5 rounded-2xl bg-soft p-1.5 pr-2 text-left text-[14px] font-medium leading-tight active:bg-dusk-800" onClick={() => { const old = structuredClone(day); put((y) => swapTo(y, a.id)); toast(`Swapped to ${a.n}`, () => editDay(date, () => old)); }}><Pic ex={{ lib: a.id, name: a.n }} className="size-12 rounded-xl" /><span className="min-w-0 hyphens-auto break-words">{a.n}</span></button>)}</div></>}
-        <div className="flex gap-2"><Chip on={edit} onClick={() => setEdit(!edit)}>{ex.mi ? 'Change the distance' : ex.mins ? 'Change the minutes' : 'Change sets and reps'}</Chip><Chip onClick={() => { const old = structuredClone(day); editDay(date, (d) => ({ ...d, ex: d.ex.filter((y) => y.id !== ex.id) })); close(); toast(`Removed ${ex.name}`, () => editDay(date, () => old)); }}><Trash2 size={16} className="mr-1.5 inline" />Remove</Chip></div>{edit && <DoseEditor ex={ex} onChange={(n) => put(() => n)} />}</div>}
+    <div className="space-y-5"><Demo ex={ex} />{ex.mins ? <p className="flex items-center gap-2.5 font-head text-[20px] font-semibold"><Clock size={21} className="text-glow-300" />{detail(ex)}</p> : null}<Cues ex={ex} />
+      {!readOnly && !ex.mins && <div><h3 className="mb-2.5 font-head text-lg font-semibold">Your sets</h3><SetLog ex={ex} date={date} /></div>}
+      {!readOnly && <div className="divide-y divide-edge border-t border-edge">
+        {alts.length > 0 && <div><Opt I={Repeat} on={open === 'swap'} onClick={flip('swap')}>Swap for another move</Opt>{open === 'swap' && <div ref={show} className="rise grid grid-cols-2 gap-2 pb-4">{alts.map((a) => <button type="button" key={a.id} className="flex items-center gap-2.5 rounded-2xl bg-soft p-1.5 pr-2 text-left text-[14px] font-medium leading-tight active:bg-dusk-800" onClick={() => { const old = structuredClone(day); put((y) => swapTo(y, a.id)); setOpen(null); toast(`Swapped to ${a.n}`, () => editDay(date, () => old)); }}><Pic ex={{ lib: a.id, name: a.n }} className="size-12 rounded-xl" /><span className="min-w-0 hyphens-auto break-words">{a.n}</span></button>)}</div>}</div>}
+        <div><Opt I={SlidersHorizontal} on={open === 'edit'} onClick={flip('edit')}>{ex.mi ? 'Change the distance' : ex.mins ? 'Change the minutes' : 'Change sets and reps'}</Opt>{open === 'edit' && <div ref={show} className="rise pb-4"><DoseEditor ex={ex} onChange={(n) => put(() => n)} /></div>}</div>
+        <Opt I={HeartCrack} onClick={() => set({ sheet: { kind: 'hurt', date } })}>This hurts</Opt>
+        <Opt I={MessageCircle} onClick={() => set({ sheet: null, player: null, tab: 'coach', coachDraft: `About the ${ex.name}: ` })}>Ask Coach about it</Opt>
+        <Opt I={Trash2} onClick={() => { const old = structuredClone(day); editDay(date, (d) => ({ ...d, ex: d.ex.filter((y) => y.id !== ex.id) })); close(); toast(`Removed ${ex.name}`, () => editDay(date, () => old)); }}>Remove from this day</Opt>
+        <div className="pt-1.5"><Why why={whyMove(ex, data.me)} label="Why this move?" /></div></div>}
     </div></Sheet>;
 }

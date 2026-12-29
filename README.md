@@ -50,7 +50,7 @@ To use another Gemini model, change `GEMINI_MODEL` in `wrangler.jsonc` and deplo
 
 The app shows these steps after setup. If the installed copy asks for a sign-in, get a six-character code from the copy that's already signed in.
 
-**Each of you should make a backup key** (Settings, Phones and backup). There are no passwords, so it is the only way back in if a phone is lost.
+**Each of you should make a backup key** (Settings, Another phone and backup). There are no passwords, so it is the only way back in if a phone is lost.
 
 ## Try it on your computer first
 
@@ -124,6 +124,10 @@ Food has its own tab: calories and macros left, a diary by meal, one-tap repeats
 ### Food search and barcodes
 
 **Food, What did you eat?** searches the USDA's FoodData Central (branded and plain foods) with a free key added once in the app, under **Turn on the full food database**. The key is checked, stored on the server for the household, and never sent back to a phone. A `USDA_API_KEY` secret on the Worker works too. When a word in the search, usually a brand, isn't found there, or without a key, and for barcodes the USDA doesn't have, it also uses [Open Food Facts](https://world.openfoodfacts.org) (Open Database License), which allows only a few searches a minute. Phones talk only to this server, not to either database. Anything missing or wrong can be added from its label: Coach copies the photo, the person checks it, and it's kept in their own private list and found by its barcode next time. Amounts can be servings, grams or ounces, and are kept with each entry so they can be changed later. Android's own barcode reader is used where there is one; other phones load a small one.
+
+### Getting around
+
+Every menu opened from another menu has a Back arrow at the top left, and the phone's own Back button does the same thing (`useBack` in `src/ui.jsx`): it closes what's on top one step at a time, then goes to Today, and only then leaves the app. Meals brought over from MyFitnessPal start with a placeholder name; **Shorter names** on the log screen asks Coach for everyday ones (`coach/names`, only the food names are sent).
 
 ### Logging food
 
