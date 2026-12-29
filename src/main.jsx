@@ -17,7 +17,7 @@ import { CountSheet, FixSheet, RecapSheet } from './recap.jsx';
 import { RoutineSheet } from './routines.jsx';
 import { Apps, GarminSheet, MfpSheet, PaidSheet, WatchSheet } from './connect.jsx';
 import Settings, { About, Help, Privacy, Confirm, Device, Install, Invite, Memory, Targets, installed } from './settings.jsx';
-import { buildPlan } from '../shared/planner.js';
+import { buildPlan } from '../shared/planner.js'; import { keepFresh } from './fresh.js';
 
 const TABS = [['today', 'Today', 'home'], ['week', 'Workouts', 'moves'], ['coach', 'Coach'], ['food', 'Food', 'bowl'], ['progress', 'Progress', 'bars']];
 function SignIn() {
@@ -41,6 +41,7 @@ function Sheets() {
 function App() {
   const s = useStore(); const [, tick] = useState(0);
   useEffect(() => { const go = (g) => { if (['today', 'coach', 'week'].includes(g)) set({ tab: g }); }; if (/^#(today|coach|week)$/.test(location.hash)) { go(location.hash.slice(1)); history.replaceState(null, '', '/'); } navigator.serviceWorker?.addEventListener?.('message', (e) => go(e.data?.go)); boot(); let day = today(); const wake = () => { if (document.hidden) return; if (today() !== day) { day = today(); tick((n) => n + 1); } if (['app'].includes(useStoreNow().phase)) refresh(); }; document.addEventListener('visibilitychange', wake); window.addEventListener('online', wake); const i = setInterval(wake, 90000); return () => { document.removeEventListener('visibilitychange', wake); window.removeEventListener('online', wake); clearInterval(i); }; }, []);
+  useEffect(() => (DEMO || !import.meta.env.PROD ? undefined : keepFresh()), []);
   const theme = s.phase === 'app' ? s.data?.me.theme || 'dark plum' : null; useEffect(() => { if (theme) wear(theme); }, [theme]);
   useEffect(() => { window.scrollTo(0, 0); }, [s.tab]); useBack(() => set({ tab: 'today' }), s.phase === 'app' && s.tab !== 'today' && !s.sheet && !s.player);
   useEffect(() => { if (s.phase === 'app' && !s.sheet && !s.player) { const r = keepSafe(); if (r) set({ kept: r }); } }, [s.phase, !!s.sheet, !!s.player, s.data?.me.limits]);

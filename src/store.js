@@ -18,13 +18,15 @@ export const useStore = (pick = (s) => s) => pick(useSyncExternalStore((f) => { 
 export const today = () => iso();
 let tt; export const toast = (msg, undo) => { clearTimeout(tt); set({ toast: { msg, undo } }); tt = setTimeout(() => set({ toast: null }), undo ? 6000 : 2800); };
 
+let sending = 0; export const working = () => sending;
 export async function api(method, path, body) {
+  const counts = path !== 'state'; if (counts) sending++;
   try { const r = await call(method, path, body, today()); if (!state.online) set({ online: true }); if (/^coach\/(chat|plan|intake|targets|food|daily)/.test(path)) set({ coachDown: null }); return r; } catch (e) {
     if (e.offline) set({ online: false });
     if (e.coach) set({ coachDown: e.coach });
     if (e.status === 401 && state.phase === 'app') { local.set('data', null); set({ phase: 'signin', data: null }); }
     throw e;
-  }
+  } finally { if (counts) sending--; }
 }
 
 // ---- saving: change the screen first, then send. Unsent changes wait on the phone and retry. ----

@@ -159,3 +159,7 @@ Each person's own foods also show up in the other's search and barcode scans, ma
 ### Moving over from MyFitnessPal
 
 **Food, Move over from MyFitnessPal** reads the printable diary from MyFitnessPal's own website, copied and pasted by its owner (or saved as a page). `shared/mfp.js` reads it by fixed rules on the device: each food with its usual amount, meals found from foods that keep being logged together, and daily totals for the charts. Every day is added up and compared with MyFitnessPal's own total. No password, no scraping, and nothing is saved until it's reviewed. Days already logged here are never replaced. Saved meals can also be made from any part of the diary with **Save as a meal**. Diaries are private to each person.
+
+## Staying up to date
+
+When a new version is published, an open app moves to it by itself (`src/fresh.js`). It looks when someone comes back to the app, and every 15 minutes while it is open. It only refreshes when they have just come back or have left it untouched for a minute, and never in a workout, with a menu open, with something typed, or while anything is unsent. They stay on the same tab.
