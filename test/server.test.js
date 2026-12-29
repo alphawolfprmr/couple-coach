@@ -94,7 +94,7 @@ test('watch data: helper app format, simple shortcut, no double counting, privat
 });
 test('a goal said in chat comes back as a safe, one-tap card', async () => {
   const w = world({}, async (u, o) => (o.body ? Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ reply: 'Love it.', plan: null, targets: null, meal: null, remember: [], actions: { goal: { type: 'lose', pounds_per_week: 4 }, weight_lb: 160, today: 'short', move_today_to: null, ate: [{ name: 'Tacos', calories: 600, protein: 30, carbs: 60, fat: 25 }] } }) }] } }] }) : Response.json({}))); const go = w.phone(); await go('POST', 'start'); await setup(go, { name: 'J', weight: '160' });
-  const { msg } = await go('POST', 'coach/chat', { text: 'x' }); assert.equal(msg.aim.rate, 1.25); assert.ok(msg.targets.calories >= 1400); assert.equal(msg.do.log_weight, 160); assert.equal(msg.do.today, 'short'); assert.equal(msg.do.food[0].cal, 600);
+  const { msg } = await go('POST', 'coach/chat', { text: 'I weigh 160 and want to lose 4 pounds a week' }); assert.equal(msg.aim.rate, 1.25); assert.ok(msg.targets.calories >= 1400); assert.equal(msg.do.log_weight, 160); assert.equal(msg.do.today, 'short'); assert.equal(msg.do.food[0].cal, 600);
 });
 
 test('four weeks grow gently, and every week still avoids sore spots', async () => {
@@ -349,4 +349,9 @@ test('Coach is told what really happened, not just what was planned', async () =
   const { context, systemFor } = await import('../server/gemini.js'), P = await import('../shared/planner.js'), B = await import('../shared/block.js'); const me = { experience: 'Just starting out', trainDays: ['Mon', 'Tue', 'Wed', 'Thu'], minutes: 20, equipment: [] }; const today = '2026-12-31'; // a Thursday
   const plan = B.withWeeks({ ...P.buildPlan(me), startedOn: '2026-12-29' }, me); const t = context({ me, plan, today, logs: [{ k: '2026-12-29', v: { title: 'x', done: ['a'], total: 1, finished: true } }], over: {} }); const line = (d) => t.split('\n').find((l) => l.startsWith(`${d}: `));
   assert.match(line('Mon'), /never happened/); assert.match(line('Tue'), /\(done\)$/); assert.match(line('Wed'), /did not happen/); assert.match(line('Thu'), /<- TODAY \(not started yet\)$/); assert.doesNotMatch(line('Fri'), /happen|TODAY/); assert.match(context({ me, plan, today, logs: [], over: {} }), /have not done a single workout/); assert.ok(systemFor('chat', { me, plan, today, logs: [], over: {} }).includes('not a workout they did'));
+});
+test('only numbers they really said are written down, and no early promises', async () => {
+  const { a } = await couple(); const r = await a('POST', 'coach/chat', { text: 'I weighed myself and I’m up two pounds. Is this even working?' }); assert.equal(r.msg.do, undefined); assert.equal(r.msg.text, 'It’s too soon to tell, and that’s completely normal. Give it three weeks.');
+  const g = await a('POST', 'coach/chat', { text: 'The scale is up a bit' }); assert.equal(g.msg.do, undefined); assert.match(g.msg.text, /haven’t written a weight down yet/);
+  const w = await a('POST', 'coach/chat', { text: 'I weighed 161 today and walked 9k steps' }); assert.equal(w.msg.do.log_weight, 161); assert.equal(w.msg.do.log_steps, 9000); assert.match(w.msg.text, /^Yes/, 'only touched when that was the question');
 });
