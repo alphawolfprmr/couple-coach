@@ -6,7 +6,7 @@
   --color-ink: #1b1732; --color-card: #262042; --color-soft: #322a55; --color-edge: #40376a;
   --color-dusk-100: #f6f3fd; --color-dusk-200: #e5dff5; --color-dusk-300: #cdc5e5; --color-dusk-400: #b2a8d1; --color-dusk-500: #9c92c0; --color-dusk-600: #6f6598; --color-dusk-700: #4f457c; --color-dusk-800: #3a3162; --color-dusk-950: #17112e;
   --color-glow-100: #ffe8da; --color-glow-200: #ffd9c2; --color-glow-300: #ffc4a1; --color-glow-400: #ffb084; --color-glow-800: #a03a14;
-  --color-mint: #98e3c3; --color-strength: #ffb084; --color-cardio: #8fcdff; --color-stretch: #cdb8ff; --color-rest: #98e3c3;
+  --color-mint: #98e3c3; --color-strength: #ffb084; --color-cardio: #8fcdff; --color-stretch: #cdb8ff; --color-rest: #98e3c3; --color-morning: #ffd27a; --color-bite: #ffb3cd;
 }
 @layer base {
   * { scrollbar-width: thin; scrollbar-color: #4f457c transparent; }
