@@ -1,6 +1,6 @@
 // Connecting watches and MyFitnessPal. Each one is set up once, and the page turns to "Connected" by itself.
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Check, Copy } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronRight, Copy } from 'lucide-react';
 import { Btn, Chip, Dots, Sheet, Toggle, cx } from './ui.jsx';
 import { DEMO, api, get, local, refresh, sampleWatch, save, set, toast, today, useStore } from './store.js';
 import { Icon } from './clay.jsx';
@@ -87,7 +87,8 @@ export function MfpSheet({ close }) {
   const check = async () => { setBusy(true); setSaid(null); try { await api('POST', 'garmin/pull', { now: true }); await refresh(); setSaid(get().data.food?.[today()]?.base?.src === 'Garmin' ? null : 'Nothing from MyFitnessPal in Garmin yet today. The link can take a while the first time, and there has to be some food logged.'); } catch (e) { setSaid(e.message); } setBusy(false); };
   return <Sheet title="MyFitnessPal" onClose={close}><div className="space-y-5 pt-1 text-[16px] leading-relaxed text-dusk-200">
     {src && !s && <Good icon="bowl">{viaGarmin ? 'Today’s calories came in through Garmin.' : 'Today’s totals came in from your phone.'}</Good>}
-    <p>Keep logging in MyFitnessPal like you always have. The totals come to me on their own, and I never need your password.</p>
+    <button type="button" onClick={() => set({ sheet: { kind: 'move' } })} className="flex w-full items-center gap-3 rounded-3xl bg-stretch px-4 py-3.5 text-left text-dusk-950"><span className="flex-1"><span className="block text-[17px] font-semibold">Leaving MyFitnessPal?</span><span className="block text-[15px] leading-snug">Bring your foods, meals and history over to here</span></span><ChevronRight size={20} className="shrink-0" /></button>
+    <p>Or keep logging in MyFitnessPal like you always have. The totals come to me on their own, and I never need your password.</p>
     <div className="grid grid-cols-2 gap-2" role="group" aria-label="Which phone do you use?">{[['ios', 'iPhone'], ['android', 'Android']].map(([k, l]) => <Chip key={k} on={phone === k} onClick={() => pick(k)}>{l}</Chip>)}</div>
     {!phone && <p className="text-[15px] text-dusk-300">Which phone do you use?</p>}
     {phone === 'ios' && <><Btn kind="main" className="w-full" onClick={() => set({ sheet: { kind: 'watch' } })}>{me.hasPhone && data.seen ? 'Check my iPhone connection' : 'Connect my iPhone'}</Btn><p className="text-[15px] text-dusk-300">It’s free, and it’s the same setup as your Apple Watch, so you only do it once.</p></>}

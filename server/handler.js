@@ -3,7 +3,7 @@ import { ask, keyWorks, systemFor, SCHEMAS, CoachError } from './gemini.js';
 import { readPlanText, targetsOn } from '../shared/race.js';
 import { MEDALS } from '../shared/medals.js';
 import { FoodDown, foodSource } from './foods.js';
-import { cleanFood, cleanOwn, rank, unmet } from '../shared/foods.js';
+import { cleanFood, cleanMeals, cleanOwn, mealSum, rank, unmet } from '../shared/foods.js';
 import { careNote, nothing } from '../shared/limits.js';
 import { DAYS, dayKey, cleanPlan, cleanDay, planFromModel, shapeTargets, suggestTargets, targetBlock, remaining, foodTotals, addDays, weekStart, iso } from '../shared/planner.js';
 import { BY_ID, fitName, avoidGroups, uid } from '../shared/library.js';
@@ -77,7 +77,7 @@ export function createHandler({ store, env = {}, json = respond }) {
     const food = foods.find((x) => x.k === today)?.v;
     if (seen?.opened !== today) await store.put('seen:' + me.id, { ...seen, opened: today }); const { syncKey, ...mine } = me;
     const obj = (l) => Object.fromEntries(l.map(({ k, v }) => [k, v]));
-    return { me: { ...mine, hasSync: !!syncKey || !!gar, hasPhone: !!syncKey }, garmin: gar ? { at: gar.at || null, err: gar.err || null } : null, plan: withWeeks(plan, me), logs: obj(logs), over: obj(over), food: { ...Object.fromEntries(foods.filter(({ k }) => k >= addDays(today, -14)).map(({ k, v }) => [k, v])), [today]: food || { entries: [], base: null } }, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)]).filter(([, t]) => t.cal || t.p)), move: obj(moves), seen: seen?.at || null, weights: Object.fromEntries(weights.map(({ k, v }) => [k, v.lb])), favs: favs || [], routines: routines || [], note: note?.date === today ? note.text : null, partner, reacts: reacts || [], coach: await coachStatus(), foodKey: !!(await foodKey()), myFoods: (await store.get('foods:' + me.id)) || [] };
+    return { me: { ...mine, hasSync: !!syncKey || !!gar, hasPhone: !!syncKey }, garmin: gar ? { at: gar.at || null, err: gar.err || null } : null, plan: withWeeks(plan, me), logs: obj(logs), over: obj(over), food: { ...Object.fromEntries(foods.filter(({ k }) => k >= addDays(today, -14)).map(({ k, v }) => [k, v])), [today]: food || { entries: [], base: null } }, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)]).filter(([, t]) => t.cal || t.p)), move: obj(moves), seen: seen?.at || null, weights: Object.fromEntries(weights.map(({ k, v }) => [k, v.lb])), favs: favs || [], routines: routines || [], note: note?.date === today ? note.text : null, partner, reacts: reacts || [], coach: await coachStatus(), foodKey: !!(await foodKey()), myFoods: (await store.get('foods:' + me.id)) || [], meals: (await store.get('meals:' + me.id)) || [] };
   }
   const foodKey = async () => env.USDA_API_KEY || (await store.get('foodkey'))?.key || null; // one free key for the household, never sent back to a phone
   async function coachStatus(fresh) {
@@ -109,6 +109,7 @@ export function createHandler({ store, env = {}, json = respond }) {
     },
     weight: async (me, d, b) => { const lb = Math.round((Number(b?.lb) || 0) * 10) / 10; if (lb >= 50 && lb <= 900) await store.put(`weight:${me.id}:${d}`, { lb }); else await store.del(`weight:${me.id}:${d}`); },
     favs: async (me, _, b) => store.put('favs:' + me.id, (Array.isArray(b) ? b : []).slice(0, 60).map((e) => ({ id: txt(e.id, 12), name: txt(e.name, 80), cal: num(e.cal, 20000), p: tenth(e.p), c: tenth(e.c), f: tenth(e.f), ...(e.amt ? { amt: txt(e.amt, 60) } : {}), ...(cleanFood(e.food) ? { food: cleanFood(e.food) } : {}) }))),
+    meals: async (me, _, b) => store.put('meals:' + me.id, cleanMeals(b)),
     myfoods: async (me, _, b) => store.put('foods:' + me.id, cleanOwn(b)),
     routines: async (me, _, b) => { await store.put('routines:' + me.id, (Array.isArray(b) ? b : []).slice(0, 40).map((r) => ({ id: txt(r?.id, 12) || uid(), name: txt(r?.name, 60) || 'My routine', ex: cleanDay({ ex: r?.ex }).ex })).filter((r) => r.ex.length)); },
     me: async (me, _, b) => {
@@ -128,7 +129,7 @@ export function createHandler({ store, env = {}, json = respond }) {
     },
   };
   async function wipe(me) {
-    for (const p of ['plan', 'favs', 'routines', 'chat', 'mem', 'brief', 'foods', 'react', 'note', 'seen', 'push', 'nudged', 'garmin']) await store.del(`${p}:${me.id}`);
+    for (const p of ['plan', 'favs', 'routines', 'chat', 'mem', 'brief', 'foods', 'meals', 'react', 'note', 'seen', 'push', 'nudged', 'garmin']) await store.del(`${p}:${me.id}`);
     for (const p of ['log', 'food', 'over', 'weight', 'move', 'hc', 'raw']) for (const { k } of await store.list(`${p}:${me.id}:`)) await store.del(`${p}:${me.id}:${k}`);
     if (me.syncKey) await store.del('sync:' + me.syncKey);
   }
@@ -142,7 +143,9 @@ export function createHandler({ store, env = {}, json = respond }) {
     if (withPartner && me.sharing) { const p = await partnerOf(me); if (p?.onboarded && p.sharing && p.targets) partner = { name: p.name, left: remaining(targetsOn(p, await store.get('plan:' + p.id), {}, today), await store.get(`food:${p.id}:${today}`)) }; }
     const [move, foods] = await Promise.all([store.list(`move:${me.id}:`, addDays(today, -7)), store.list(`food:${me.id}:`, addDays(today, -15))]);
     const usual = {}; for (const { v } of foods) for (const e of v.entries || []) { const k = e.name.toLowerCase(); usual[k] = { name: e.name, n: (usual[k]?.n || 0) + 1, cal: e.cal, p: e.p }; }
-    return { usual: Object.values(usual).sort((a, b) => b.n - a.n).slice(0, 12), brief, over, targets: targetsOn(me, plan, over, today), routines: await store.get('routines:' + me.id), me, plan, logs, food, mem, today, partner, weights, move, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)])) };
+    for (const x of ((await store.get('foods:' + me.id)) || []).filter((y) => y.n > 5).slice(0, 25)) { const k = x.name.toLowerCase(); if (!usual[k]) usual[k] = { name: x.name, n: x.n / 20, cal: Math.round(x.per.cal), p: Math.round(x.per.p), per: x.u === 'each' ? `1 ${x.sizes[0]?.l || 'serving'}` : `100 ${x.u}` }; }
+    const meals = ((await store.get('meals:' + me.id)) || []).slice(0, 25).map((m) => ({ name: m.name, ...mealSum(m) }));
+    return { meals, usual: Object.values(usual).sort((a, b) => b.n - a.n).slice(0, 20), brief, over, targets: targetsOn(me, plan, over, today), routines: await store.get('routines:' + me.id), me, plan, logs, food, mem, today, partner, weights, move, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)])) };
   }
   async function askCoach(kind, ctx, contents) {
     await limit('coach:' + ctx.me.id, 200, 1440);
@@ -361,6 +364,10 @@ export function createHandler({ store, env = {}, json = respond }) {
       if ((path === 'foods/search' || path === 'foods/code') && M === 'POST') {
         await limit('foods:' + me.id, 240, 60); const q = txt(path.endsWith('code') ? String(body.code || '').replace(/\D/g, '') : body.q, 80); if (q.length < 2) return json({ foods: [] }); const key = await foodKey();
         try { const s = foodSource(env, key); if (path.endsWith('code')) return json({ food: q.length >= 8 && q.length <= 14 ? await s.code(q) : null }); const near = key ? await s.search(q) : { foods: [], weak: true }; if (key && !body.wide) return json({ ...near, key: true }); let far = [], err = null; try { far = await s.wide(q, unmet(near.foods, q)); } catch (e) { if (!(e instanceof FoodDown) || !near.foods.length) throw e; err = e.why; } return json({ foods: rank([...near.foods, ...far], q), weak: false, wide: !err, key: !!key }); } catch (e) { if (!(e instanceof FoodDown)) throw e; throw new Oops(503, e.why === 'key' ? 'The food search key stopped working. Add it again from the Food page.' : e.why === 'busy' ? 'The food database is busy. Give it a minute, or let Coach estimate it.' : 'The food database isn’t answering right now. You can still let Coach estimate it.'); }
+      }
+      if (path === 'foods/history' && M === 'POST') { // daily totals from another diary. Never over something already logged here
+        await limit('history:' + me.id, 60, 60); const lo = addDays(today, -1100), days = Object.entries(body.days || {}).filter(([d, v]) => DATE.test(d) && d >= lo && d < today && Array.isArray(v) && v[0] > 0).slice(0, 400); if (!days.length) return json({ ok: true, saved: 0 });
+        const had = Object.fromEntries((await store.list(`food:${me.id}:`, days.map(([d]) => d).sort()[0])).map(({ k, v }) => [k, v])); const put = days.filter(([d]) => { const o = had[d]; return !o || (!o.entries?.length && (!o.base || o.base.src === 'Garmin')); }).map(([d, v]) => [`food:${me.id}:${d}`, { entries: [], base: { cal: num(v[0], 20000), p: num(v[1], 2000), c: num(v[2], 2000), f: num(v[3], 2000), src: 'MyFitnessPal', at: Date.now() } }]); await store.putMany(put); return json({ ok: true, saved: put.length });
       }
       if (path === 'foods/key' && M === 'POST') { await limit('foodkey:' + me.id, 10, 60); const key = String(body.key || '').trim(); if (!/^[A-Za-z0-9_-]{20,80}$/.test(key)) throw new Oops(400, 'That doesn’t look like a whole key. Copy it again from the email.'); try { await foodSource(env, key).check(); } catch (e) { throw new Oops(e.why === 'key' ? 400 : 502, e.why === 'key' ? 'They didn’t accept that key. New keys can take a minute, so try once more.' : 'The food database isn’t answering. Your key is fine to try again in a few minutes.'); } await store.put('foodkey', { key }); return json({ ok: true }); }
       if (path === 'garmin' && M === 'POST') { // connect with the key they made on Garmin's site
