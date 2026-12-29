@@ -251,3 +251,9 @@ test('a brought plan is stored whole, its notes stay private, and Coach can’t 
   await a('PUT', 'save/me', { doc: { sharing: true, targets: plan.base } }); await a('PUT', 'save/plan', { doc: plan }); await a('PUT', 'coach/brief', { text: 'SECRET calf history' }); const s = await a('GET', 'state'); assert.equal(s.plan.weeks.length, 5); assert.equal(s.plan.long, true); assert.equal((await a('GET', 'coach/history')).brief.text, 'SECRET calf history');
   assert.doesNotMatch(JSON.stringify(await b('GET', 'state')), /SECRET/); assert.equal((await b('GET', 'coach/history')).brief, null); const r = await a('POST', 'coach/chat', { text: 'how is my week looking?' }); assert.ok(!r.msg.plan); await a('PUT', 'coach/brief', { text: '' }); assert.equal((await a('GET', 'coach/history')).brief, null);
 });
+
+test('food keeps its meal, two weeks of days come back in full, and none of it reaches a partner', async () => {
+  const { a, b, seen } = await couple(); const { addDays } = await import('../shared/planner.js'); const y = addDays(day, -1), old = addDays(day, -20); await a('PUT', 'save/me', { doc: { sharing: true } }); const e = (name, m) => ({ id: name.slice(0, 5), name, m, cal: 400, p: 30, c: 40, f: 10 });
+  await a('PUT', `save/food/${y}`, { doc: { entries: [e('Oats secret', 'b'), e('Odd', 'zz')], base: null } }); await a('PUT', `save/food/${old}`, { doc: { entries: [e('Ancient', 'l')], base: null } }); const s = await a('GET', 'state'); assert.deepEqual(s.food[y].entries.map((x) => x.m), ['b', undefined]); assert.ok(!s.food[old]); assert.equal(s.foodDays[old].cal, 400); assert.doesNotMatch(JSON.stringify(await b('GET', 'state')), /Oats secret/);
+  await a('POST', 'coach/chat', { text: 'What should I eat?' }); 
+});

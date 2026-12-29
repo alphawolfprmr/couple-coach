@@ -74,7 +74,7 @@ export function createHandler({ store, env = {}, json = respond }) {
     const food = foods.find((x) => x.k === today)?.v;
     if (seen?.opened !== today) await store.put('seen:' + me.id, { ...seen, opened: today }); const { syncKey, ...mine } = me;
     const obj = (l) => Object.fromEntries(l.map(({ k, v }) => [k, v]));
-    return { me: { ...mine, hasSync: !!syncKey || !!gar, hasPhone: !!syncKey }, garmin: gar ? { at: gar.at || null, err: gar.err || null } : null, plan: withWeeks(plan, me), logs: obj(logs), over: obj(over), food: { [today]: food || { entries: [], base: null } }, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)]).filter(([, t]) => t.cal || t.p)), move: obj(moves), seen: seen?.at || null, weights: Object.fromEntries(weights.map(({ k, v }) => [k, v.lb])), favs: favs || [], routines: routines || [], note: note?.date === today ? note.text : null, partner, reacts: reacts || [], coach: await coachStatus() };
+    return { me: { ...mine, hasSync: !!syncKey || !!gar, hasPhone: !!syncKey }, garmin: gar ? { at: gar.at || null, err: gar.err || null } : null, plan: withWeeks(plan, me), logs: obj(logs), over: obj(over), food: { ...Object.fromEntries(foods.filter(({ k }) => k >= addDays(today, -14)).map(({ k, v }) => [k, v])), [today]: food || { entries: [], base: null } }, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)]).filter(([, t]) => t.cal || t.p)), move: obj(moves), seen: seen?.at || null, weights: Object.fromEntries(weights.map(({ k, v }) => [k, v.lb])), favs: favs || [], routines: routines || [], note: note?.date === today ? note.text : null, partner, reacts: reacts || [], coach: await coachStatus() };
   }
   async function coachStatus(fresh) {
     if (!env.GEMINI_API_KEY) return 'nokey';
@@ -101,7 +101,7 @@ export function createHandler({ store, env = {}, json = respond }) {
       const it = (e) => ({ cal: num(e.cal, 20000), p: num(e.p, 2000), c: num(e.c, 2000), f: num(e.f, 2000) });
       const old = await store.get(`food:${me.id}:${d}`); const oldBase = old?.base; let base = b.base ? { ...it(b.base), src: txt(b.base.src, 40), at: num(b.base.at, 9e15) } : null;
       if (oldBase && oldBase.src !== 'Typed in' && oldBase.at > (base?.at || 0) && !b.clear) base = oldBase; // a phone sync that arrived meanwhile wins
-      await store.put(`food:${me.id}:${d}`, { base, entries: (b.entries || []).slice(0, 60).map((e) => ({ id: txt(e.id, 12), name: txt(e.name, 80), ...it(e) })) });
+      await store.put(`food:${me.id}:${d}`, { base, entries: (b.entries || []).slice(0, 60).map((e) => ({ id: txt(e.id, 12), name: txt(e.name, 80), ...it(e), ...(['b', 'l', 'd', 's'].includes(e.m) ? { m: e.m } : {}) })) });
     },
     weight: async (me, d, b) => { const lb = Math.round((Number(b?.lb) || 0) * 10) / 10; if (lb >= 50 && lb <= 900) await store.put(`weight:${me.id}:${d}`, { lb }); else await store.del(`weight:${me.id}:${d}`); },
     favs: async (me, _, b) => store.put('favs:' + me.id, (Array.isArray(b) ? b : []).slice(0, 60).map((e) => ({ id: txt(e.id, 12), name: txt(e.name, 80), cal: num(e.cal, 20000), p: num(e.p, 2000), c: num(e.c, 2000), f: num(e.f, 2000) }))),
@@ -136,7 +136,8 @@ export function createHandler({ store, env = {}, json = respond }) {
     let partner = null;
     if (withPartner && me.sharing) { const p = await partnerOf(me); if (p?.onboarded && p.sharing && p.targets) partner = { name: p.name, left: remaining(targetsOn(p, await store.get('plan:' + p.id), {}, today), await store.get(`food:${p.id}:${today}`)) }; }
     const [move, foods] = await Promise.all([store.list(`move:${me.id}:`, addDays(today, -7)), store.list(`food:${me.id}:`, addDays(today, -15))]);
-    return { brief, over, targets: targetsOn(me, plan, over, today), routines: await store.get('routines:' + me.id), me, plan, logs, food, mem, today, partner, weights, move, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)])) };
+    const usual = {}; for (const { v } of foods) for (const e of v.entries || []) { const k = e.name.toLowerCase(); usual[k] = { name: e.name, n: (usual[k]?.n || 0) + 1, cal: e.cal, p: e.p }; }
+    return { usual: Object.values(usual).sort((a, b) => b.n - a.n).slice(0, 12), brief, over, targets: targetsOn(me, plan, over, today), routines: await store.get('routines:' + me.id), me, plan, logs, food, mem, today, partner, weights, move, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)])) };
   }
   async function askCoach(kind, ctx, contents) {
     await limit('coach:' + ctx.me.id, 200, 1440);
