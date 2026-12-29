@@ -356,3 +356,10 @@ test('only numbers they really said are written down, and no early promises', as
   const g = await a('POST', 'coach/chat', { text: 'The scale is up a bit' }); assert.equal(g.msg.do, undefined); assert.match(g.msg.text, /haven’t written a weight down yet/);
   const w = await a('POST', 'coach/chat', { text: 'I weighed 161 today and walked 9k steps' }); assert.equal(w.msg.do.log_weight, 161); assert.equal(w.msg.do.log_steps, 9000); assert.match(w.msg.text, /^Yes/, 'only touched when that was the question');
 });
+test('Coach knows the food targets for the coming days, not only today', async () => {
+  const { context } = await import('../server/gemini.js'), P = await import('../shared/planner.js'); const t = { calories: 2500, protein: 200, carbs: 250, fat: 78 }, me = { experience: 'Experienced / train regularly', trainDays: ['Mon'], targets: t, equipment: [] }; const rest = { title: 'Rest', rest: true, ex: [] };
+  const steady = context({ me, plan: null, today: '2026-12-29', logs: [], over: {} }); assert.match(steady, /days ahead: the same every day, 2500 kcal/);
+  const w = Object.fromEntries(P.DAYS.map((d) => [d, { ...rest, fuel: d === 'Sat' ? { ...t, calories: 3000, carbs: 375 } : t }])); const plan = { long: true, startedOn: '2026-12-28', base: t, weeks: [w, w, w], days: w, meta: [{}, {}, {}] };
+  const s = context({ me, plan, today: '2026-12-29', logs: [], over: {} }); assert.match(s, /Sat 2027-01-02: 3000 kcal, 200g protein, 375g carbs/); assert.match(s, /Fri 2027-01-01: 2500 kcal/);
+  assert.doesNotMatch(context({ me: { ...me, age: '16' }, plan, today: '2026-12-29', logs: [], over: {} }), /3000 kcal, 200g/, 'no numbers for someone who shouldn’t get them');
+});

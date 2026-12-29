@@ -163,3 +163,7 @@ Each person's own foods also show up in the other's search and barcode scans, ma
 ## Staying up to date
 
 When a new version is published, an open app moves to it by itself (`src/fresh.js`). It looks when someone comes back to the app, and every 15 minutes while it is open. It only refreshes when they have just come back or have left it untouched for a minute, and never in a workout, with a menu open, with something typed, or while anything is unsent. They stay on the same tab.
+
+## The days ahead
+
+Under today's food targets, **See the days ahead** lists the next one or two weeks: each day's workout, calories, protein, carbs and fat (`src/ahead.jsx`). Tapping days adds them up for cooking ahead, and Coach can plan the prep. Coach is told the targets for the next 14 days.
