@@ -13,6 +13,7 @@ import { nextUp, openers, prompts, weekLine } from './prompts.jsx';
 import { careNote, readLimits } from '../shared/limits.js';
 import { AimCard, DidIt } from './goalcard.jsx';
 import { hear } from '../shared/listen.js';
+import { readMoves, readSwap, screen } from '../shared/moves.js';
 import { aimCheck, aimText, settleAim } from '../shared/goal.js';
 import { buildPlan, dayKey, foodTotals, remaining, suggestTargets, targetBlock, tweakTargets } from '../shared/planner.js';
 
@@ -20,7 +21,7 @@ export const loadPlan = (plan) => { const { data } = get(); const old = data.pla
 export const offlineWhy = (s) => (DEMO ? 'This preview isn’t connected to Gemini. Plain requests still work: a goal, your weight, “only have 15 minutes”, “move this to Thursday”.' : !s.online ? 'You’re offline, so I can’t reach Gemini. Everything else works, and your changes are saved on this phone.' : (s.coachDown || s.data.coach) === 'nokey' ? 'Live chat is off because the server has no Gemini key yet. I can still build plans and targets.' : (s.coachDown || s.data.coach) === 'badkey' ? 'Live chat is off because Google didn’t accept the Gemini key on the server.' : 'Gemini isn’t answering right now. I can still build plans and targets.');
 
 function builtIn(text, s) { // what the coach can do with no Gemini at all
-  const { data } = s; const t = text.toLowerCase(); const m = { id: uid(), role: 'coach', at: Date.now() }; const h = hear(text, today());
+  const { data } = s; const t = text.toLowerCase(); const m = { id: uid(), role: 'coach', at: Date.now() }; const h = hear(text, today()); const sw = readSwap(text, data.routines); if (sw) { const r = readMoves(sw.moves, data.routines); const sc = screen(r.ex, data.me.limits); if (sc.ex.length) return { ...m, text: sc.out.length ? `Done, but I left out ${sc.out.join(', ')} because of what you’ve told me about your health.` : 'Done.', do: { workout: { when: sw.when, mode: 'replace', title: '', ex: sc.ex } } }; }
   if (h.aim) { const aim = settleAim(h.aim, data.me, today()); const b = targetBlock(data.me); if (b && aim?.type) return { ...m, text: b }; if (aim && aimText(aim)) return { ...m, text: aim.type === 'lose' && !aim.note ? 'I like that. Steady is what lasts. Here’s how I’d set it up.' : 'Here’s how I’d set it up.', aim, ...(['lose', 'gain'].includes(aim.type) ? { targets: suggestTargets({ ...data.me, aim }) } : {}) }; }
   if (h.log_weight || h.log_steps || h.today || h.move_to) return { ...m, text: h.today === 'rest' ? 'Of course. Rest is training too.' : h.today === 'short' ? 'Totally fine. Fifteen minutes counts in full.' : h.move_to ? 'Done. No harm in moving things around.' : 'Got it, thank you.', do: h };
   const sore = /\b(hurt|sore|pain|ache|achy|injur|sprain|strain|pull|faint|dizz)/.test(t) && !/\b(better|gone|no longer|fine now)\b/.test(t) && readLimits(text);

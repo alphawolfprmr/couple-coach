@@ -135,7 +135,7 @@ export function buildPlan(me, seed = 0) {
 export function shortVersion(day) {
   const main = day.ex.filter((e) => !['warmup', 'mobility'].includes(BY_ID[e.lib]?.g));
   const cardio = main.find((e) => e.mins && ['walk', 'run'].includes(BY_ID[e.lib]?.g));
-  if (cardio) return { title: `${day.title}, short version`, rest: false, short: true, ex: [{ ...cardio, id: uid(), mins: Math.min(12, cardio.mins), lib: cardio.lib === 'intervals' || cardio.lib === 'tempo_run' || cardio.lib === 'long_run' ? 'easy_run' : cardio.lib, name: ['intervals', 'tempo_run', 'long_run'].includes(cardio.lib) ? 'Easy Run' : cardio.name }, make('full_stretch', { mins: 3 })] };
+  if (cardio) return { title: `${day.title}, short version`, rest: false, short: true, ex: [{ ...cardio, id: uid(), mins: Math.min(12, cardio.mins), mi: undefined, lib: cardio.lib === 'intervals' || cardio.lib === 'tempo_run' || cardio.lib === 'long_run' ? 'easy_run' : cardio.lib, name: ['intervals', 'tempo_run', 'long_run'].includes(cardio.lib) ? 'Easy Run' : cardio.name }, make('full_stretch', { mins: 3 })] };
   const ex = [make('march', { mins: 2 })];
   for (const e of main) {
     const s = { ...e, id: uid(), sets: Math.min(2, e.sets || 2) };
@@ -148,9 +148,9 @@ export function shortVersion(day) {
 // Accepts anything (Gemini, an old client, a typo) and returns a safe, complete week.
 const clamp = (v, lo, hi, dflt) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 ? Math.min(hi, Math.max(lo, n)) : dflt; };
 export function cleanDay(day, inner) {
-  const ex = (Array.isArray(day?.ex) ? day.ex : []).slice(0, 14).map((e) => {
+  const ex = (Array.isArray(day?.ex) ? day.ex : []).slice(0, 20).map((e) => {
     const x = BY_ID[e.lib]; const o = { id: String(e.id || uid()).slice(0, 12), lib: x ? x.id : null, name: String(e.name || x?.n || 'Exercise').slice(0, 60) };
-    if (e.mins) o.mins = clamp(e.mins, 1, 180, 10);
+    if (e.mins) { o.mins = clamp(e.mins, 1, 600, 10); const mi = Math.round(Number(e.mi) * 10) / 10; if (mi >= 0.1 && mi <= 100) o.mi = mi; }
     else { o.sets = clamp(e.sets, 1, 8, 3); if (e.secs) o.secs = clamp(e.secs, 5, 300, 20); else o.reps = clamp(e.reps, 1, 50, 10); }
     if (e.side && !o.mins) o.side = true;
     if (e.note) o.note = String(e.note).slice(0, 160);

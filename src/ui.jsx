@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { X, Pause, Play, Minus, Plus } from 'lucide-react';
-import { BY_ID, fitName, matchByName, detail, kindOfEx } from '../shared/library.js';
+import { BY_ID, canGoFar, estMiles, fitName, matchByName, detail, kindOfEx } from '../shared/library.js';
 import { DAYS } from '../shared/planner.js';
 import { Face } from './clay.jsx';
 export const cx = (...a) => a.filter(Boolean).join(' ');
@@ -40,7 +40,8 @@ export const Stepper = ({ label, value, onChange, step = 1, min = 1, max = 300, 
 );
 export function DoseEditor({ ex, onChange }) {
   const put = (k) => (v) => onChange({ ...ex, [k]: v });
-  if (ex.mins) return <div className="flex"><Stepper label="Minutes" value={ex.mins} step={ex.mins >= 10 ? 5 : 1} max={180} onChange={put('mins')} /></div>;
+  if (ex.mins) { const far = canGoFar(ex); const miles = (mi) => { const n = { ...ex, mi }; onChange({ ...n, mins: estMiles(n) }); };
+    return <div className="flex items-end gap-2.5">{ex.mi ? <Stepper label="Miles" value={ex.mi} step={0.5} min={0.5} max={100} onChange={miles} /> : <Stepper label="Minutes" value={ex.mins} step={ex.mins >= 10 ? 5 : 1} max={300} onChange={put('mins')} />}{(far || ex.mi) && <Btn className="!min-h-11 shrink-0 !px-3.5" onClick={() => (ex.mi ? onChange({ ...ex, mi: undefined }) : miles(Math.max(0.5, Math.round((ex.mins / estMiles({ ...ex, mi: 1 })) * 2) / 2)))}>{ex.mi ? 'Use minutes' : 'Use miles'}</Btn>}</div>; }
   return <div className="flex gap-2.5"><Stepper label="Sets" value={ex.sets} max={8} onChange={put('sets')} />{ex.secs ? <Stepper label="Seconds" value={ex.secs} step={5} min={5} onChange={put('secs')} /> : <Stepper label="Reps" value={ex.reps} max={50} onChange={put('reps')} />}</div>;
 }
 

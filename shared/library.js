@@ -96,7 +96,12 @@ export function make(id, over = {}) {
   return { ...o, ...over };
 }
 
+// A fair guess at how long a distance takes, for planning the day.
+export const estMiles = (ex) => Math.max(1, Math.round(ex.mi * (BY_ID[ex.lib]?.g === 'run' ? (ex.lib === 'run_walk' ? 13 : 10) : /bike/.test(ex.lib) || /bike|ride|cycl/i.test(ex.name || '') ? 5 : /run|jog/i.test(ex.name || '') ? 10 : 18)));
+export const canGoFar = (ex) => !!ex.mins && (BY_ID[ex.lib]?.g === 'run' || ['easy_walk', 'brisk_walk', 'treadmill_walk', 'bike'].includes(ex.lib) || /\b(run|walk|jog|hike|ride|bike|swim|ruck)/i.test(ex.name || ''));
+
 export function detail(ex) {
+  if (ex.mi) return `${ex.mi} ${ex.mi === 1 ? 'mile' : 'miles'}`;
   if (ex.mins) return `${ex.mins} min`;
   const each = ex.side ? ' each side' : '';
   if (ex.secs) return `${ex.sets} × ${ex.secs} sec${each}`;
@@ -160,7 +165,9 @@ export function matchByName(name = '') {
   const n = name.toLowerCase().replace(/[-–]/g, ' ');
   const exact = LIBRARY.find((x) => x.n.toLowerCase().replace(/[-–]/g, ' ') === n);
   if (exact) return exact;
+  if (/\b(clean|snatch|get ?ups?|windmill|halo|thruster|carry|carries|farmers?)\b/.test(n)) return CUSTOM(name); // nothing here looks like these, so no misleading demo
   const rules = [
+    [/kettlebell.*(squat)/, 'goblet_squat'], [/kettlebell.*row/, 'dumbbell_row'], [/kettlebell.*press/, 'shoulder_press'],
     [/romanian|rdl/, 'romanian_deadlift'], [/deadlift/, 'barbell_deadlift'], [/good morning/, 'good_morning'], [/bridge|hip thrust/, 'glute_bridge'],
     [/split squat|bulgarian/, 'split_squat'], [/lunge/, 'reverse_lunge'], [/step up/, 'step_up'], [/sit to stand|chair/, 'sit_to_stand'], [/goblet/, 'goblet_squat'], [/leg press/, 'leg_press'], [/back squat|barbell squat/, 'back_squat'], [/squat/, 'bodyweight_squat'],
     [/wall push/, 'wall_pushup'], [/incline push/, 'incline_pushup'], [/knee push/, 'knee_pushup'], [/push ?up|press up/, 'pushup'], [/barbell bench/, 'barbell_bench'], [/bench/, 'bench_press'], [/floor press|chest press/, 'floor_press'], [/lateral raise|side raise/, 'lateral_raise'], [/swing/, 'kettlebell_swing'], [/kettlebell/, 'kettlebell_deadlift'], [/barbell row|bent over row/, 'barbell_row'], [/rowing|\berg\b|rower/, 'rowing_machine'], [/elliptical/, 'elliptical'], [/treadmill.*(run|jog)/, 'treadmill_run'], [/treadmill/, 'treadmill_walk'], [/overhead press|shoulder press|military/, 'shoulder_press'], [/raise.*(calf|heel)|calf|heel raise/, 'calf_raise'], [/front raise|arm raise/, 'arm_raise'],
@@ -170,8 +177,9 @@ export function matchByName(name = '') {
     [/cat/, 'cat_cow'], [/child/, 'childs_pose'], [/hip flexor/, 'hip_flexor_stretch'], [/hamstring/, 'hamstring_stretch'],
   ];
   const hit = rules.find(([r]) => r.test(n));
-  return hit ? BY_ID[hit[1]] : { id: 'custom', n: name, g: 'custom', a: null, lv: 2, m: 'reps', d: [3, 10], e: [], cue: [], feel: '', watch: '', side: false };
+  return hit ? BY_ID[hit[1]] : CUSTOM(name);
 }
+const CUSTOM = (n) => ({ id: 'custom', n, g: 'custom', a: null, lv: 2, m: 'reps', d: [3, 10], e: [], cue: [], feel: '', watch: '', side: false });
 
 // What kind of day it is. Drives the colors and the picture.
 export const kindOfEx = (ex) => { const g = (BY_ID[ex?.lib] || matchByName(ex?.name)).g; return ['walk', 'run', 'warmup'].includes(g) ? 'cardio' : g === 'mobility' ? 'stretch' : 'strength'; };

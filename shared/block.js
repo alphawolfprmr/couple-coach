@@ -9,13 +9,13 @@ const groupOf = (e) => BY_ID[e.lib]?.g;
 export const lightLast = (me) => level(me) === 3 && (me.trainDays || []).length >= 5; // only heavy training weeks get a planned easier one
 // k = how many small steps up from the first week
 export function step(e, k) {
-  const n = { ...e }; const g = groupOf(e); if (!k || g === 'warmup' || g === 'mobility') return n;
+  const n = { ...e }; const g = groupOf(e); if (!k || g === 'warmup' || g === 'mobility' || n.mi) return n; // a distance they chose stays that distance
   if (n.reps) { if (n.reps >= 8) n.reps = Math.min(Math.max(e.reps, BY_ID[e.lib]?.e.length ? 12 : 15), n.reps + k); } else if (n.secs) n.secs = Math.min(Math.max(e.secs, 60), n.secs + 5 * k); else if (n.mins >= 10 && !['intervals', 'tempo_run'].includes(e.lib)) n.mins = Math.min(120, Math.round(n.mins * (1 + 0.07 * k)));
   return n;
 }
 export function ease(e, less = 1) { // a lighter version of the same thing
   const g = groupOf(e); const n = { ...e }; if (g === 'warmup' || g === 'mobility') return n;
-  if (n.sets) n.sets = Math.max(1, n.sets - less); if (n.reps > 8) n.reps = Math.max(8, n.reps - 1); if (n.mins >= 10) n.mins = Math.max(8, Math.round(n.mins * 0.8)); return n;
+  if (n.sets) n.sets = Math.max(1, n.sets - less); if (n.reps > 8) n.reps = Math.max(8, n.reps - 1); if (n.mins >= 10) n.mins = Math.max(8, Math.round(n.mins * 0.8)); if (n.mi) n.mi = Math.max(0.5, Math.round(n.mi * 1.6) / 2); return n;
 }
 const mapWeek = (days, f) => Object.fromEntries(DAYS.map((d) => { const x = days?.[d] || REST; return [d, x.rest ? { ...REST, ex: x.ex || [] } : { ...x, ex: x.ex.map(f) }]; }));
 export const buildWeeks = (days, me) => [0, 1, 2, 3].map((w) => mapWeek(copy(days), (e) => (w === 3 && lightLast(me) ? ease(step(e, 2)) : step(e, Math.min(w, 2)))));

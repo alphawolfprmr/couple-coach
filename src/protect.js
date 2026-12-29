@@ -1,6 +1,6 @@
 // One way to plan around a sore spot, whether they pressed "This hurts" or just told the coach.
 import { dayFor, get, logFor, save, today } from './store.js';
-import { dodge, dodgeDay } from '../shared/block.js';
+import { comeBack, dodge, dodgeDay } from '../shared/block.js';
 import { avoidGroups, uid } from '../shared/library.js';
 import { careNote, concernParts } from '../shared/limits.js';
 export const AREAS = ['knee', 'back', 'shoulder', 'hip', 'wrist', 'elbow', 'ankle', 'neck'];
@@ -26,4 +26,10 @@ export function keepSafe() {
   const { data } = get(); const { me } = data; const limits = me.limits || ''; if ((me.guard || '') === limits || !data.plan) return null; if (!limits) { save.me({ guard: '' }); return null; }
   const bare = AREAS.filter((a) => limits.split('. ').some((x) => x.trim().toLowerCase() === a)); // "knee" on its own came from chat: treat it like any sore spot, and ask about it later
   const r = apply(bare.map(soreLine), bare, today()); return r.changed.length ? { ...r, limits: get().data.me.limits, undo: () => { r.undo(); save.me({ guard: limits }); } } : null;
+}
+// Better now: stop avoiding it, and bring the old moves back a notch lighter. Anything that sounds lasting stays on the list until they take it off themselves.
+export function healed(areas) {
+  const { data } = get(); const { me } = data; const t = today(); const parts = (me.limits || '').split('. '); const keep = parts.filter((x) => LASTING.test(x) || !areasIn(x).length || !areasIn(x).every((a) => areas.includes(a))); if (keep.length === parts.length) return null;
+  const limits = keep.join('. '), next = { ...me, limits }, r = comeBack(data.plan, t, next), old = { plan: data.plan, limits: me.limits, guard: me.guard || '', hurts: me.hurts || [] };
+  save.me({ limits, guard: limits, hurts: old.hurts.filter((h) => !areas.includes(h.area)) }); save.plan(r.plan); return { back: r.back, undo: () => { save.plan(old.plan); save.me({ limits: old.limits, guard: old.guard, hurts: old.hurts }); } };
 }

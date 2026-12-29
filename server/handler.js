@@ -2,10 +2,11 @@ import * as S from './secrets.js';
 import { ask, keyWorks, systemFor, SCHEMAS, CoachError } from './gemini.js';
 import { MEDALS } from '../shared/medals.js';
 import { careNote, nothing } from '../shared/limits.js';
-import { cleanPlan, cleanDay, planFromModel, shapeTargets, suggestTargets, targetBlock, remaining, foodTotals, addDays, weekStart, iso } from '../shared/planner.js';
+import { DAYS, dayKey, cleanPlan, cleanDay, planFromModel, shapeTargets, suggestTargets, targetBlock, remaining, foodTotals, addDays, weekStart, iso } from '../shared/planner.js';
 import { fitName, avoidGroups, uid } from '../shared/library.js';
 import { libOf, isHC, readFoodRecords, readHealth } from '../shared/health.js';
 import { pull } from './garmin.js';
+import { readMoves, screen } from '../shared/moves.js';
 import { readReadings, sumFood, sumSteps } from '../shared/healthysync.js';
 import { listen, readDays } from '../shared/listen.js';
 import { settleAim, aimText } from '../shared/goal.js';
@@ -68,11 +69,11 @@ export function createHandler({ store, env = {}, json = respond }) {
     const from = addDays(today, -400);
     const [plan, logs, over, foods, favs, note, partner, reacts, weights, moves, seen] = await Promise.all([
       store.get('plan:' + me.id), store.list(`log:${me.id}:`, from), store.list(`over:${me.id}:`, weekStart(today)), store.list(`food:${me.id}:`, addDays(today, -400)),
-      store.get('favs:' + me.id), store.get(`note:${me.id}`), partnerView(me, today), store.get('react:' + me.id), store.list(`weight:${me.id}:`, from), store.list(`move:${me.id}:`, from), store.get('seen:' + me.id)]); const gar = await store.get('garmin:' + me.id);
+      store.get('favs:' + me.id), store.get(`note:${me.id}`), partnerView(me, today), store.get('react:' + me.id), store.list(`weight:${me.id}:`, from), store.list(`move:${me.id}:`, from), store.get('seen:' + me.id)]); const gar = await store.get('garmin:' + me.id), routines = await store.get('routines:' + me.id);
     const food = foods.find((x) => x.k === today)?.v;
     if (seen?.opened !== today) await store.put('seen:' + me.id, { ...seen, opened: today }); const { syncKey, ...mine } = me;
     const obj = (l) => Object.fromEntries(l.map(({ k, v }) => [k, v]));
-    return { me: { ...mine, hasSync: !!syncKey || !!gar, hasPhone: !!syncKey }, garmin: gar ? { at: gar.at || null, err: gar.err || null } : null, plan: withWeeks(plan, me), logs: obj(logs), over: obj(over), food: { [today]: food || { entries: [], base: null } }, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)]).filter(([, t]) => t.cal || t.p)), move: obj(moves), seen: seen?.at || null, weights: Object.fromEntries(weights.map(({ k, v }) => [k, v.lb])), favs: favs || [], note: note?.date === today ? note.text : null, partner, reacts: reacts || [], coach: await coachStatus() };
+    return { me: { ...mine, hasSync: !!syncKey || !!gar, hasPhone: !!syncKey }, garmin: gar ? { at: gar.at || null, err: gar.err || null } : null, plan: withWeeks(plan, me), logs: obj(logs), over: obj(over), food: { [today]: food || { entries: [], base: null } }, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)]).filter(([, t]) => t.cal || t.p)), move: obj(moves), seen: seen?.at || null, weights: Object.fromEntries(weights.map(({ k, v }) => [k, v.lb])), favs: favs || [], routines: routines || [], note: note?.date === today ? note.text : null, partner, reacts: reacts || [], coach: await coachStatus() };
   }
   async function coachStatus(fresh) {
     if (!env.GEMINI_API_KEY) return 'nokey';
@@ -103,6 +104,7 @@ export function createHandler({ store, env = {}, json = respond }) {
     },
     weight: async (me, d, b) => { const lb = Math.round((Number(b?.lb) || 0) * 10) / 10; if (lb >= 50 && lb <= 900) await store.put(`weight:${me.id}:${d}`, { lb }); else await store.del(`weight:${me.id}:${d}`); },
     favs: async (me, _, b) => store.put('favs:' + me.id, (Array.isArray(b) ? b : []).slice(0, 60).map((e) => ({ id: txt(e.id, 12), name: txt(e.name, 80), cal: num(e.cal, 20000), p: num(e.p, 2000), c: num(e.c, 2000), f: num(e.f, 2000) }))),
+    routines: async (me, _, b) => { await store.put('routines:' + me.id, (Array.isArray(b) ? b : []).slice(0, 40).map((r) => ({ id: txt(r?.id, 12) || uid(), name: txt(r?.name, 60) || 'My routine', ex: cleanDay({ ex: r?.ex }).ex })).filter((r) => r.ex.length)); },
     me: async (me, _, b) => {
       const t = { name: 40, platform: 10, age: 3, height: 6, weight: 5, experience: 60, goal: 1200, followUp: 800, limits: 500, guard: 500, lastCheckin: 10, gear: 300, dumbbells: 80, aimTweak: 10, tz: 60, syncVia: 10 };
       for (const k in t) if (k in b) me[k] = txt(b[k], t[k]);
@@ -120,7 +122,7 @@ export function createHandler({ store, env = {}, json = respond }) {
     },
   };
   async function wipe(me) {
-    for (const p of ['plan', 'favs', 'chat', 'mem', 'react', 'note', 'seen', 'push', 'nudged', 'garmin']) await store.del(`${p}:${me.id}`);
+    for (const p of ['plan', 'favs', 'routines', 'chat', 'mem', 'react', 'note', 'seen', 'push', 'nudged', 'garmin']) await store.del(`${p}:${me.id}`);
     for (const p of ['log', 'food', 'over', 'weight', 'move', 'hc', 'raw']) for (const { k } of await store.list(`${p}:${me.id}:`)) await store.del(`${p}:${me.id}:${k}`);
     if (me.syncKey) await store.del('sync:' + me.syncKey);
   }
@@ -133,7 +135,7 @@ export function createHandler({ store, env = {}, json = respond }) {
     let partner = null;
     if (withPartner && me.sharing) { const p = await partnerOf(me); if (p?.onboarded && p.sharing && p.targets) partner = { name: p.name, left: remaining(p.targets, await store.get(`food:${p.id}:${today}`)) }; }
     const [move, foods] = await Promise.all([store.list(`move:${me.id}:`, addDays(today, -7)), store.list(`food:${me.id}:`, addDays(today, -15))]);
-    return { me, plan, logs, food, mem, today, partner, weights, move, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)])) };
+    return { routines: await store.get('routines:' + me.id), me, plan, logs, food, mem, today, partner, weights, move, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)])) };
   }
   async function askCoach(kind, ctx, contents) {
     await limit('coach:' + ctx.me.id, 200, 1440);
@@ -198,6 +200,12 @@ export function createHandler({ store, env = {}, json = respond }) {
       if (r.meal && !targetBlock(me)) msg.meal = { ...meal(r.meal), ingredients: (r.meal.ingredients || []).slice(0, 20).map((x) => txt(x, 100)), steps: (r.meal.steps || []).slice(0, 12).map((x) => txt(x, 300)) };
       const act = r.actions || {}; const do_ = {};
       if (act.weight_lb >= 50 && act.weight_lb < 900) do_.log_weight = act.weight_lb; if (act.ate?.length && !targetBlock(me)) do_.food = act.ate.slice(0, 5).map((x) => ({ id: uid(), ...meal(x) })); if (['short', 'rest'].includes(act.today)) do_.today = act.today; if (act.move_today_to) do_.move_to = act.move_today_to === 'tomorrow' ? 'tomorrow' : readDays(act.move_today_to)[0]; if (act.steps >= 100) do_.log_steps = num(act.steps, 99999);
+      const lines = act.workout?.moves?.length ? readMoves(act.workout.moves, ctx.routines) : null; const day1 = /\b(today|tonight|tomorrow)\b/i.exec(text);
+      if (lines?.ex.length) do_.workout = { when: ['tomorrow', ...DAYS].includes(act.workout.when) ? act.workout.when : 'today', mode: act.workout.mode === 'add' ? 'add' : 'replace', title: txt(act.workout.title, 60), ex: lines.ex };
+      else if (msg.plan && day1 && !/\b(week|weeks|plan|every|schedule)\b/i.test(text)) { const w = /tomorrow/i.test(day1[0]) ? 'tomorrow' : 'today', d = msg.plan.days[dayKey(w === 'today' ? today : addDays(today, 1))]; if (d && !d.rest) do_.workout = { when: w, mode: 'replace', title: d.title, ex: d.ex }; } // one day was asked for, so don't hand back a whole new plan
+      if (do_.workout) { delete msg.plan; delete do_.today; const sc = screen(do_.workout.ex, me.limits); do_.workout.ex = sc.ex; if (sc.out.length) msg.text += `\n\nI left out ${sc.out.join(', ')} because of what you’ve told me about your health. Check with your doctor first.`; if (!do_.workout.ex.length) delete do_.workout; }
+      if (lines?.missing.length) msg.text += `\n\nI don’t have “${lines.missing[0]}” saved yet. Tell me what’s in it and I’ll keep it.`;
+      if (act.save_routine?.moves?.length) { const rx = readMoves(act.save_routine.moves, ctx.routines).ex; if (rx.length) do_.routine = { name: txt(act.save_routine.name, 60) || 'My routine', ex: rx }; } if (act.better) do_.better = txt(act.better, 100);
       if (act.careful_with) do_.limits = txt(act.careful_with, 300); for (const k in do_) if (!do_[k]) delete do_[k]; if (Object.keys(do_).length) msg.do = do_;
       if (act.goal) { const aim = settleAim(aimFrom(act.goal), me, today); if (aim && aimText(aim)) { msg.aim = aim; if (aim.type && !targetBlock(me)) msg.targets = suggestTargets({ ...me, aim }); } }
       const mine = { id: uid(), role: 'me', text: text || 'Photo', photo: !!b.image, at: Date.now() - 1 };
