@@ -13,7 +13,7 @@ export const Dots = () => <span className="inline-flex gap-1 py-1" role="status"
 export { CoachMark } from './clay.jsx';
 export const Text = ({ children }) => String(children || '').split(/\n{2,}/).map((para, i) => <p key={i} className={i ? 'mt-2.5' : ''}>{para.split(/(\*\*[^*]+\*\*)/).map((t, j) => (t.startsWith('**') && t.endsWith('**') ? <strong key={j} className="font-semibold text-white">{t.slice(2, -2)}</strong> : <span key={j} className="whitespace-pre-line">{t}</span>))}</p>);
 
-export function Sheet({ title, onClose, children, foot }) {
+export function Sheet({ title, onClose, children, foot, head, tall }) {
   const ref = useRef(); const close = useRef(onClose); close.current = onClose;
   useEffect(() => {
     const was = document.activeElement; ref.current?.focus({ preventScroll: true }); const k = (e) => { if (e.key === 'Escape') close.current(); };
@@ -22,8 +22,8 @@ export function Sheet({ title, onClose, children, foot }) {
   }, []);
   return (
     <div className="fade fixed inset-0 z-[55] flex items-end justify-center bg-[#0d0920]/75" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="sheet flex max-h-[92dvh] w-full max-w-[480px] flex-col rounded-t-[28px] bg-card outline-none">
-        <div className="flex items-center justify-between gap-3 px-5 pb-2 pt-4"><h2 className="text-lg font-semibold">{title}</h2><button type="button" aria-label="Close" onClick={onClose} className="-mr-2 grid size-11 place-items-center rounded-full text-dusk-400 active:bg-soft"><X size={22} /></button></div>
+      <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={cx('sheet flex max-h-[92dvh] w-full max-w-[480px] flex-col rounded-t-[28px] bg-card outline-none', tall && 'h-[92dvh]')}>
+        <div className="flex items-center justify-between gap-3 px-5 pb-2 pt-4">{head || <h2 className="text-lg font-semibold">{title}</h2>}<button type="button" aria-label="Close" onClick={onClose} className="-mr-2 grid size-11 place-items-center rounded-full text-dusk-400 active:bg-soft"><X size={22} /></button></div>
         <div className="flex-1 overflow-y-auto px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">{children}</div>
         {foot && <div className="border-t border-edge px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">{foot}</div>}
       </div>

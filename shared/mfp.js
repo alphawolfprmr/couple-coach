@@ -34,14 +34,14 @@ export function readDiary(text) {
 const mid = (l) => l.slice().sort((a, b) => a - b)[Math.floor(l.length / 2)];
 const key = (n) => n.toLowerCase().replace(/[^a-z0-9%]+/g, ' ').trim();
 export function buildFoods(days) { // every food once, worked out from all the times it was logged, so rounding evens out
-  const by = {}; for (const d of Object.keys(days).sort()) for (const i of days[d].items) { const f = (by[key(i.name)] ||= { name: i.name, n: 0, obs: {}, amts: {}, last: d }); f.n++; f.last = d; (f.obs[i.unit] ||= []).push(i); const a = `${i.n}|${i.unit}`; f.amts[a] = { n: (f.amts[a]?.n || 0) + 1, d, i }; }
+  const by = {}; for (const d of Object.keys(days).sort()) for (const i of days[d].items) { const f = (by[key(i.name)] ||= { name: i.name, n: 0, obs: {}, amts: {}, at: {}, last: d }); f.n++; f.last = d; f.at[i.m] = (f.at[i.m] || 0) + 1; (f.obs[i.unit] ||= []).push(i); const a = `${i.n}|${i.unit}`; f.amts[a] = { n: (f.amts[a]?.n || 0) + 1, d, i }; }
   return Object.entries(by).map(([k, f]) => {
     const rate = (l) => { const c0 = mid(l.map((i) => i.cal / i.n)); const near = l.filter((i) => Math.abs(i.cal / i.n - c0) <= Math.max(0.6 / i.n, c0 * 0.12)); const use = near.length ? near : l; const t = use.reduce((s, i) => s + i.n, 0); return Object.fromEntries(['cal', 'p', 'c', 'f'].map((q) => [q, use.reduce((s, i) => s + i[q], 0) / t])); };
     const us = Object.keys(f.obs).sort((a, b) => f.obs[b].length - f.obs[a].length); const wet = us.find((u) => ML[u]), dry = us.find((u) => G[u]); const base = dry || wet; const T = dry ? G : ML; let per, u, sizes = [];
     if (base) { u = dry ? 'g' : 'ml'; const all = us.filter((x) => T[x]).flatMap((x) => f.obs[x].map((i) => ({ ...i, n: i.n * T[x] }))); const r = rate(all); per = Object.fromEntries(Object.entries(r).map(([q, v]) => [q, r2(v * 100)])); for (const x of us.filter((y) => !T[y])) { const e = rate(f.obs[x]); const g = r.cal > 0.02 && e.cal > 0 ? r1(e.cal / r.cal) : 0; if (g > 0 && g < 2000) sizes.push({ l: x, g }); } }
     else { u = 'each'; const r = rate(f.obs[us[0]]); per = Object.fromEntries(Object.entries(r).map(([q, v]) => [q, r2(v)])); sizes = us.map((x, i) => { if (!i) return { l: x, g: 100 }; const e = rate(f.obs[x]); return { l: x, g: r.cal > 0 && e.cal > 0 ? r1((e.cal / r.cal) * 100) : 0 }; }).filter((s) => s.g > 0); }
     const known = (x) => T[x] || sizes.some((s) => s.l === x); const top = Object.entries(f.amts).filter(([a]) => known(a.split('|')[1])).sort((a, b) => b[1].n - a[1].n || (a[1].d < b[1].d ? 1 : -1))[0]; const [sn, su] = top ? top[0].split('|') : ['1', sizes[0]?.l || u]; const start = su === 'lb' ? { n: r2(+sn * 16), k: 'oz' } : { n: +sn, k: su };
-    return { key: k, id: `m${uid()}`, name: f.name, brand: '', code: bareCode(''), u, per, sizes: sizes.slice(0, 6), src: 'Yours', plain: false, o: 'mfp', n: f.n, last: f.last, start };
+    return { key: k, id: `m${uid()}`, name: f.name, brand: '', code: bareCode(''), u, per, sizes: sizes.slice(0, 6), src: 'Yours', plain: false, o: 'mfp', n: f.n, m: Object.entries(f.at).sort((a, b) => b[1] - a[1])[0][0], last: f.last, start };
   }).sort((a, b) => b.n - a.n || (a.last < b.last ? 1 : -1));
 }
 // Foods that keep turning up together are almost certainly a saved meal.
