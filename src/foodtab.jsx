@@ -5,8 +5,8 @@ import { Btn, Card, Chip, Sheet, cx, shrink } from './ui.jsx';
 import { coachOn, dayFor, save, set, targetsFor, toast, today, useStore } from './store.js';
 import { Icon } from './clay.jsx';
 import { buzz } from './joy.js';
-import { Amount } from './find.jsx';
-import { amountText, portionOf } from '../shared/foods.js';
+import { Amount, Portion } from './find.jsx';
+import { amountText, portionOf, scaled } from '../shared/foods.js';
 import { HUE, MEALS, addFood, foodOn, line } from './food.jsx';
 import { Why } from './why.jsx';
 import { whyFood } from '../shared/why.js';
@@ -69,9 +69,9 @@ export default function FoodTab() {
 // Fix one thing: the amount, the numbers, or which meal it was.
 export function EntrySheet({ date, id, close }) {
   const { data } = useStore(); const f = foodOn(data, date), e0 = f.entries.find((x) => x.id === id); const [k, setK] = useState(1); const [v, setV] = useState(e0 || {}); const [a, setA] = useState(null); if (!e0) return null; const fx = e0.food; const hide = data.me.hideNumbers; const num = (x) => Math.round((parseFloat(x) || 0) * k * 10) / 10; const kept = data.favs.some((x) => x.name === e0.name);
-  const put = () => { const old = f; const n = { ...e0, name: v.name?.trim() || e0.name, m: v.m || '', cal: num(v.cal), p: num(v.p), c: num(v.c), f: num(v.f), ...(fx && a ? { ...portionOf(fx.per, a.qty * a.unit.g), amt: amountText(a.qty, a.unit, fx), food: { ...fx, g: Math.round(a.qty * a.unit.g * 10) / 10, k: a.unit.k, n: a.qty } } : {}) }; save.food(date, { ...f, entries: f.entries.map((x) => (x.id === id ? n : x)) }); close(); toast('Saved', () => save.food(date, old)); };
+  const put = () => { const old = f; const n = { ...e0, name: v.name?.trim() || e0.name, m: v.m || '', cal: num(v.cal), p: num(v.p), c: num(v.c), f: num(v.f), ...(fx && a ? { ...portionOf(fx.per, a.qty * a.unit.g), amt: amountText(a.qty, a.unit, fx), food: { ...fx, g: Math.round(a.qty * a.unit.g * 10) / 10, k: a.unit.k, n: a.qty } } : {}), ...(!fx && k !== 1 ? { amt: scaled({ ...e0, food: undefined }, k).amt } : {}) }; save.food(date, { ...f, entries: f.entries.map((x) => (x.id === id ? n : x)) }); close(); toast('Saved', () => save.food(date, old)); };
   return <Sheet title="Change this" onClose={close} foot={<Btn kind="main" className="w-full" onClick={put}>Save</Btn>}><div className="space-y-5 pt-1"><input className="field" aria-label="Name" value={v.name || ''} maxLength={80} onChange={(e) => setV({ ...v, name: e.target.value })} />
-    {fx ? <Amount x={fx} start={fx} onChange={setA} hide={hide} /> : <div><p className="mb-2 text-[15px] font-semibold">How much of it?</p><div className="flex gap-1.5">{[[0.5, 'Half'], [1, 'As is'], [1.5, '1½'], [2, 'Double']].map(([n, l]) => <Chip key={n} on={k === n} className="flex-1 !px-1" onClick={() => setK(n)}>{l}</Chip>)}</div></div>}
+    {fx ? <Amount x={fx} start={fx} onChange={setA} hide={hide} /> : <div><p className="mb-2 text-[15px] font-semibold">How much of it?</p><Portion k={1} onChange={setK} hint="1 is what’s logged now" /></div>}
     <div><p className="mb-2 text-[15px] font-semibold">Which meal?</p><div className="grid grid-cols-2 gap-1.5">{MEALS.map(([m, l]) => <Chip key={m} on={v.m === m} onClick={() => setV({ ...v, m })}>{l}</Chip>)}</div></div>
     {!hide && !fx && <div className="grid grid-cols-2 gap-2.5">{[['cal', 'Calories'], ['p', 'Protein (g)'], ['c', 'Carbs (g)'], ['f', 'Fat (g)']].map(([q, l]) => <label key={q} className="text-[14px] text-dusk-300">{l}<input inputMode="numeric" className="field mt-1 tabular-nums" value={k === 1 ? v[q] ?? '' : num(v[q])} readOnly={k !== 1} onChange={(e) => setV({ ...v, [q]: e.target.value.replace(/[^\d.]/g, '').slice(0, 6) })} /></label>)}</div>}
     <div className="grid grid-cols-2 gap-2.5"><Btn onClick={() => { const old = data.favs; save.favs(kept ? old.filter((x) => x.name !== e0.name) : [{ id: uid(), name: e0.name, cal: e0.cal, p: e0.p, c: e0.c, f: e0.f, ...(e0.amt ? { amt: e0.amt } : {}), ...(fx ? { food: fx } : {}) }, ...old]); toast(kept ? 'Removed from favorites' : 'Saved to favorites', () => save.favs(old)); }}>{kept ? 'Remove favorite' : 'Add to favorites'}</Btn><Btn onClick={() => { const old = f; save.food(date, { ...f, entries: f.entries.filter((x) => x.id !== id) }); close(); toast(`Removed ${e0.name}`, () => save.food(date, old)); }}>Remove it</Btn></div></div></Sheet>;

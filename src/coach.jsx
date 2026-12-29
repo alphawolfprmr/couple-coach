@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Camera, Check, ChevronRight, CornerDownLeft, Lock, Plus, RotateCcw, X } from 'lucide-react';
 import { Btn, Card, CoachMark, Dots, PlanDays, Sheet, Text, shrink } from './ui.jsx';
 import { Bubble, Composer } from './onboarding.jsx';
-import { addFood } from './food.jsx';
+import { addFood, mealNow } from './food.jsx';
 import { api, coachOn, dayFor, get, local, DEMO, save, set, targetsFor, toast, today, useStore } from './store.js';
 import { uid, dayMinutes } from '../shared/library.js';
 import { Weeks } from './month.jsx';
@@ -40,7 +40,7 @@ export function Help({ kind }) { // real numbers, always the same, whatever the 
   return <section className="mt-3 space-y-3 rounded-3xl bg-strength p-4 text-dusk-950"><p className="text-[16px] font-semibold leading-snug">{kind === 'crisis' ? 'You can talk to someone right now, day or night, for free.' : 'Chest pain, fainting or trouble breathing that’s happening now is an emergency.'}</p>{kind === 'crisis' ? <div className="grid grid-cols-2 gap-2"><Tel main href="tel:988">Call 988</Tel><Tel main href="sms:988">Text 988</Tel></div> : <Tel main href="tel:911">Call 911</Tel>}<p className="text-[15px] leading-snug">{kind === 'crisis' ? 'That’s the Suicide and Crisis Lifeline in the US. If you’re in immediate danger, call 911.' : 'If it already passed, skip exercise and call your doctor before you train again.'}</p></section>;
 }
 function Extras({ m, data }) {
-  const [used, setUsed] = useState(false); const [open, setOpen] = useState(false);
+  const [kept, setKept] = useState(false);   const [used, setUsed] = useState(false); const [open, setOpen] = useState(false);
   return <>
     {m.help && <Help kind={m.help} />}{m.retry && <Btn className="mt-2.5" onClick={() => set((z) => { const i = z.localChat.findIndex((x) => x.id === m.id); return { localChat: z.localChat.filter((_, j) => j !== i && j !== i - 1), coachSend: m.retry }; })}><RotateCcw size={17} />Try again</Btn>}
     {m.plan && <Card className="mt-3 space-y-2 !p-4"><h3 className="text-[16px] font-semibold">{m.plan.label}</h3><PlanDays plan={m.plan} />{data.plan?.long && <p className="text-[14px] leading-snug text-amber-200">Loading this would replace the plan you brought in.</p>}{isoOf(m.at) !== today() ? <Btn className="w-full" onClick={() => loadPlan(m.plan)}>Load this older plan</Btn> : <Btn kind="main" className="w-full" disabled={used} onClick={() => { setUsed(true); loadPlan(m.plan); }}>{used ? 'Loaded' : 'Accept & load into Workouts'}</Btn>}</Card>}
@@ -50,7 +50,7 @@ function Extras({ m, data }) {
     {m.meal && <Card className="mt-3 space-y-3 !p-4"><div><h3 className="text-[16px] font-semibold">{m.meal.name}</h3>{!data.me.hideNumbers && <p className="text-[14px] tabular-nums text-dusk-400">About {m.meal.cal} calories, {m.meal.p} g protein, {m.meal.c} g carbs, {m.meal.f} g fat</p>}</div>
       {open && <div className="space-y-3 text-[15px] text-dusk-300"><ul className="list-disc space-y-0.5 pl-5">{m.meal.ingredients.map((x, i) => <li key={i}>{x}</li>)}</ul><ol className="list-decimal space-y-1.5 pl-5">{m.meal.steps.map((x, i) => <li key={i}>{x}</li>)}</ol></div>}
       <div className="flex gap-2">{(m.meal.steps?.length > 0 || m.meal.ingredients?.length > 0) && <Btn className="flex-1" onClick={() => setOpen(!open)}>{open ? 'Hide recipe' : 'See recipe'}</Btn>}<Btn className="flex-1" disabled={used} onClick={() => { addFood(data, [m.meal]); setUsed(true); toast('Added to today'); }}>{used ? 'Logged' : 'I ate this'}</Btn></div>
-      <Btn kind="bare" className="!min-h-10 w-full" onClick={() => { save.favs([{ ...m.meal, id: uid() }, ...data.favs]); toast('Saved to favorites'); }}>Save to favorites</Btn></Card>}
+      <Btn kind="bare" className="!min-h-10 w-full" disabled={kept} onClick={() => { const old = data.meals || []; const { ingredients, steps, ...e } = m.meal; save.meals([{ id: uid(), name: e.name, m: mealNow(), items: [e] }, ...old]); setKept(true); toast('Saved to your meals', () => { save.meals(old); setKept(false); }); }}>{kept ? 'In your meals' : 'Save to my meals'}</Btn></Card>}
   </>;
 }
 const hello = (data, up) => `Hi ${data.me.name}. ${!Object.keys(data.logs).length && up ? `Your first workout is **${up.day.title}**, ${/today|tomorrow/.test(up.when) ? up.when : `on ${up.when}`}, about ${dayMinutes(up.day)} minutes. I’ll show you every move.` : 'I’m here whenever you need me.'}\n\nAsk me anything, even if it feels basic. You can also just tell me things, like “I had tacos for lunch” or “can we do this tomorrow?”, and I’ll take care of it.`;

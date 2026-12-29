@@ -148,6 +148,10 @@ Every menu opened from another menu has a Back arrow at the top left, and the ph
 
 The log screen opens on one meal and lists what this person usually has then, whole meals first (`usuals` in `shared/foods.js`). The plus adds the usual amount straight away; tapping the row changes the amount first. Search uses the same single list: their own meals and foods, then the databases, with identical store brands shown once (`fold`). A running total and Undo stay at the bottom until Done.
 
+### Meals and portions
+
+Any amount of a meal can be logged: a quarter of the pot, 1.5 plates, or a fraction typed as 1/4. The app remembers the last portion on the meal (`k`), so the plus button adds that much next time. Coach can save a meal from a chat (`save_meal`) and says so only when it really did.
+
 ### Sharing a kitchen
 
 Each person's own foods also show up in the other's search and barcode scans, marked with whose they are: name, brand and label numbers only (`homeFoods` in `shared/foods.js`), never amounts, how often or when. One-off foods from a MyFitnessPal import are left out. **Share my foods** in What's shared turns it off. Meals are shared one at a time from the meal itself (`homeMeals`), and stay up to date. The server enforces both, and neither works while **Share my week** is off.
