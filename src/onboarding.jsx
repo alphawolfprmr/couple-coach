@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { PlanFacts } from './why.jsx';
 import { ArrowUp, ChevronLeft, Pencil } from 'lucide-react';
 import { Coachy } from './clay.jsx';
 import { Btn, Chip, Dots, Text, cx } from './ui.jsx';
@@ -11,12 +12,12 @@ import { avoidGroups, leftOut } from '../shared/library.js';
 import { aimDate, aimText, longDate, settleAim } from '../shared/goal.js';
 import { buildWeeks } from '../shared/block.js';
 import { Weeks } from './month.jsx';
-import { DAYS, DAY_FULL, buildPlan, cleanPlan, suggestTargets, targetBlock, tweakTargets } from '../shared/planner.js';
+import { DAYS, DAY_FULL, buildPlan, cleanPlan, suggestTargets, targetBlock, tweakTargets, level } from '../shared/planner.js';
 
 const HEIGHTS = Array.from({ length: 25 }, (_, i) => `${Math.floor((56 + i) / 12)}'${(56 + i) % 12}`);
 const STEPS = ['name', 'goal', 'more', 'stats', 'experience', 'days', 'gear', 'limits', 'check', 'targets', 'plan'];
-const fresh = () => ({ step: 'name', d: { trainDays: [], minutes: 30, equipment: [] }, log: [{ who: 'coach', text: get().join ? 'Hi, I’m your new coach. This space is yours, and our chats stay between us. What should I call you?' : 'Hi, I’m your new coach. No pressure and no strict rules here. What should I call you?' }], past: [] });
-const macros = (t) => `**${t.calories} calories** a day: ${t.protein} g protein, ${t.carbs} g carbs and ${t.fat} g fat`;
+const fresh = () => ({ step: 'name', d: { trainDays: [], minutes: 30, equipment: [] }, log: [{ who: 'coach', text: get().join ? 'Hi, I’m your new coach. I’m an AI, I’m patient, and there are no silly questions here. Our chats stay between us.\n\nThis takes about three minutes. A few questions, then I’ll build a plan just for you. What should I call you?' : 'Hi, I’m your new AI coach. No pressure and no strict rules here. A few questions, about three minutes, then I’ll build your plan. What should I call you?' }], past: [] });
+const macros = (t) => `**${t.calories.toLocaleString()} calories** a day: ${t.protein} g protein, ${t.carbs} g carbs and ${t.fat} g fat`;
 
 export function Bubble({ who, children }) { return who === 'me' ? <div className="rise ml-auto w-fit max-w-[85%] rounded-3xl rounded-br-md bg-glow-400 px-4 py-2.5 text-[16px] leading-snug text-dusk-950">{children}</div> : <div className="rise w-fit max-w-[92%] rounded-3xl rounded-tl-md bg-card px-4 py-3 text-[16px] leading-relaxed text-dusk-100">{children}</div>; }
 export function Composer({ placeholder, onSend, busy, label = 'Send', auto, value, onValue, left }) {
@@ -30,7 +31,7 @@ export default function Onboarding() {
   const [s, setS] = useState(() => local.get('onboard') || fresh()); const [busy, setBusy] = useState(null); const [chatting, setChatting] = useState(false); const [stats, setStats] = useState({ age: '', height: '', weight: '' }); const [code, setCode] = useState(''); const [redo, setRedo] = useState('');
   const planJob = useRef(null); const end = useRef(); const needsCode = useStore((x) => x.needsCode && !x.data); const { step, d } = s;
   useEffect(() => { local.set('onboard', s); }, [s]);
-  useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [s.log, busy, step, chatting]);
+  useEffect(() => { if (step === 'plan' && !busy) lead.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); /* start at what the coach says about it, not at week four */ else end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [s.log, busy, step, chatting]); const lead = useRef();
   const say = (mine, coach, next, patch = {}) => setS((p) => ({ ...p, step: next || p.step, d: { ...p.d, ...patch }, log: [...p.log, ...(mine ? [{ who: 'me', text: mine }] : []), ...(coach ? [{ who: 'coach', text: coach }] : [])], past: next && next !== p.step ? [...p.past, { step: p.step, d: p.d, log: p.log }] : p.past }));
   const back = () => { planJob.current = null; setBusy(null); setChatting(false); setS((p) => { const last = p.past.at(-1); return last ? { ...last, past: p.past.slice(0, -1) } : p; }); };
   const store = (patch) => { if (get().data?.me) save.me(patch); };
@@ -70,7 +71,7 @@ export default function Onboarding() {
   const add = (k) => [...(d.know || []), k];
   const more = (t) => { const f = t ? listen(t, today()) : {}; const { aim: _, limits, ...facts } = f; const know = [...(d.know || [])]; if (facts.trainDays?.length > 1) know.push('days'); if (facts.equipment) know.push('gear'); if (facts.experience) know.push('experience'); goOn(t || 'Let’s keep going', { ...facts, ...(limits ? { limits } : {}), followUp: t || '', know }, t ? 'That’s useful, I’ll build around it.' : ''); };
   const basics = (skip) => { const v = skip ? {} : stats; const aim = settleAim(d.raw, { ...d, ...v }, today()); goOn(skip || !Object.values(v).some(Boolean) ? 'I’ll skip that' : [v.age && `${v.age} years old`, v.height, v.weight && `${v.weight} lb`].filter(Boolean).join(', '), { ...v, ...(d.raw ? { aim: aim && { ...aim, note: undefined } } : {}), know: add('stats') }, aim?.note || 'Thanks, that helps.'); };
-  const experience = (x) => goOn(x, { experience: x, know: add('experience') }, 'That’s a good place to be.');
+  const experience = (x) => goOn(x, { experience: x, know: add('experience') }, /starting/i.test(x) ? 'Perfect. I’ll show you every move and explain as we go.' : 'That’s a good place to be.');
   const days = (auto) => { const n = auto ? { trainDays: d.trainDays.length > 1 ? d.trainDays : SPREAD[3], minutes: /starting/.test(d.experience || 'starting') ? 20 : 30 } : { trainDays: d.trainDays, minutes: d.minutes }; goOn(auto ? 'You choose' : `${n.trainDays.join(', ')}, about ${n.minutes} minutes`, { ...n, know: add('days') }, auto ? `Then let’s say ${n.trainDays.map((x) => DAY_FULL[x]).join(', ')}, ${n.minutes} minutes each. You can move any of it, any time.` : 'That’s very doable.'); };
   const gear = () => { const equipment = [...new Set([...d.equipment, ...readGear(d.gear)])]; goOn(gearText(d), { equipment, gear: d.gear || '', dumbbells: d.dumbbells || '', know: add('gear') }); };
   const limits = (raw) => { const t = nothing(raw) ? '' : raw; const all = [d.limits, t].filter(Boolean).join('. '); const note = careNote(all) === careNote(d.limits) ? '' : careNote(all); goOn(raw || (d.limits ? 'Nothing else' : 'Nothing to worry about'), { limits: all, know: add('limits') }, note || (!t ? '' : avoidGroups(t).size ? 'Noted. I’ll work around that.' : 'Thanks, I’ve written that down. I can’t tell which moves it affects, so skip any that don’t feel right.')); };
@@ -78,7 +79,7 @@ export default function Onboarding() {
     const me = { ...cur }; delete me.know; const block = targetBlock(me); makePlan(me);
     if (block) { say(mine, [lead, block].filter(Boolean).join('\n\n'), null, { ...cur, targets: null, aim: null }); return showPlan(false, { ...me, targets: null }); }
     const targets = suggestTargets(me); const w = me.aim?.start?.lb, when = aimDate(me.aim, w, today()); const goalLine = me.aim?.type === 'lose' || me.aim?.type === 'gain' ? `For your goal, **${aimText(me.aim).toLowerCase().replace(/^r/, 'r')}**, I’d start around ${macros(targets)}.${when ? ` At that pace you’d be there around ${longDate(when)}.` : ''}` : `Here’s an optional starting point for food: ${macros(targets)}.`;
-    say(mine, [lead, `I’m putting your first four weeks together. ${goalLine}`, targets.rationale].filter(Boolean).join('\n\n'), 'targets', { ...cur, targets });
+    say(mine, [lead, `I’m putting your first four weeks together. ${goalLine}`, targets.rationale, level(me) === 1 ? 'You don’t have to count anything to start. These are here if you want them, and you can turn them on or off any time.' : ''].filter(Boolean).join('\n\n'), 'targets', { ...cur, targets });
   }
   const makePlan = (me) => { planJob.current = (async () => { await save.me({}); const p = await api('POST', 'coach/plan', { mode: 'first' }); return p.plan; })().catch(() => ({ ...buildPlan(me), builtIn: true })); return planJob.current; };
   async function tweak(t) {
@@ -87,13 +88,13 @@ export default function Onboarding() {
     setBusy(null); say(null, `${r.reply}\n\nThat makes it ${macros(r.targets)}.`, null, { targets: r.targets });
   }
   async function showPlan(accept, meNow) {
-    const me = meNow || d; if (!meNow) say(accept ? 'Those numbers look good' : 'Skip the numbers for now', null, null, accept ? {} : { targets: null });
+    const me = meNow || d; if (!meNow) say(accept ? 'Sounds good' : 'Skip the numbers for now', null, null, accept ? {} : { targets: null });
     setBusy('plan'); const plan = await (planJob.current || makePlan(me)); setBusy(null);
-    say(null, `Here are your first four weeks. Each one adds a little.\n\n${plan.why}`, 'plan', { plan, targets: accept ? me.targets : null });
+    say(null, `Your plan is ready${me.name ? `, ${me.name}` : ''}. ${plan.why}\n\nThat’s week one below, and the three after it grow a little at a time. Nothing here is locked in.`, 'plan', { plan, targets: accept ? me.targets : null });
   }
   async function change(t) {
     say(t); setBusy('plan');
-    try { const r = await api('POST', 'coach/plan', { mode: 'revise', text: t, current: d.plan }); say(null, r.plan.why, null, { plan: r.plan }); } catch { say(null, 'I can’t rework it right now because my connection to Gemini isn’t up. You can still swap or move anything yourself once it’s loaded.'); }
+    try { const r = await api('POST', 'coach/plan', { mode: 'revise', text: t, current: d.plan }); say(null, r.plan.why, null, { plan: r.plan }); } catch { say(null, 'I can’t rework it this second, because my connection dropped. Try me again in a minute, or load it now and change anything later.'); }
     setBusy(null);
   }
   function finish() {
@@ -109,13 +110,13 @@ export default function Onboarding() {
       </header>
       <div className="flex-1 space-y-4 overflow-y-auto px-5 pb-4" aria-live="polite">
         <div className="flex items-center gap-3 pt-1"><Coachy mood={busy ? 'think' : step === 'name' ? 'wave' : step === 'plan' ? 'cheer' : 'idle'} size={step === 'name' ? 150 : 84} />{DEMO && <p className="text-[14px] leading-snug text-dusk-400">Preview. Nothing is saved, and Gemini isn’t connected, so replies here are built in.</p>}</div>
-        {s.log.map((m, i) => <Bubble key={i} who={m.who}><Text>{m.text}</Text></Bubble>)}
+        {s.log.map((m, i) => <div key={i} ref={i === s.log.length - 1 ? lead : null} className="scroll-mt-2"><Bubble who={m.who}><Text>{m.text}</Text></Bubble></div>)}
         {busy && <div className="rise flex items-center gap-3 text-[15px] text-dusk-400"><Dots />{busy === 'plan' && 'Fitting this to your week. It can take up to half a minute.'}</div>}
         {step === 'check' && <div className="rise divide-y divide-edge rounded-3xl bg-card px-4">{[
           ['goal', 'Your goal', aimText(d.aim) || d.goal], ['days', 'When', `${(d.trainDays || []).join(', ')}, about ${d.minutes} minutes`], ['gear', 'Training with', d.equipment?.length ? d.equipment.map((k) => GEAR_LABEL[k]).join(', ') : 'Just your body'], ['experience', 'Starting point', d.experience || 'Just starting out'],
           ['limits', 'Careful with', (d.limits || 'Nothing right now').replace(/^\w/, (c) => c.toUpperCase()), leftOut(d.limits) && `I’ll leave out ${leftOut(d.limits)}.`], ['stats', 'About you', [d.age && `${d.age} years old`, d.height, d.weight && `${d.weight} lb`].filter(Boolean).join(', ') || 'Skipped'],
         ].map(([k, l, v, sub]) => <button type="button" key={k} onClick={() => fix(k)} aria-label={`${l}: ${v}. Change`} className="flex min-h-14 w-full items-center gap-3 py-2.5 text-left"><span className="min-w-0 flex-1"><span className="block text-[14px] text-dusk-400">{l}</span><span className="line-clamp-2 text-[16px] font-medium leading-snug">{v}</span>{sub && <span className="block text-[14px] text-dusk-300">{sub}</span>}</span><Pencil size={17} className="shrink-0 text-dusk-500" /></button>)}</div>}
-        {step === 'plan' && d.plan && !busy && <div className="rise"><Weeks preview plan={{ ...d.plan, startedOn: today(), weeks: buildWeeks(d.plan.days, d) }} /></div>}
+        {step === 'plan' && d.plan && !busy && <div className="rise space-y-3"><PlanFacts plan={d.plan} me={d} /><Weeks preview plan={{ ...d.plan, startedOn: today(), weeks: buildWeeks(d.plan.days, d) }} /></div>}
         <div ref={end} />
       </div>
       <div className={cx('space-y-3 border-t border-edge px-5 pt-3.5 pb-[calc(1rem+env(safe-area-inset-bottom))]', busy && 'pointer-events-none opacity-40')}>
@@ -125,7 +126,7 @@ export default function Onboarding() {
           <label className="text-[13px] text-dusk-400">Height<select className="field mt-1 h-[50px] appearance-none" value={stats.height} onChange={(e) => setStats({ ...stats, height: e.target.value })}><option value="">–</option>{HEIGHTS.map((h) => <option key={h} value={h}>{h}"</option>)}</select></label>
           <label className="text-[13px] text-dusk-400">Weight (lb)<input inputMode="decimal" maxLength={5} className="field mt-1" value={stats.weight} onChange={(e) => setStats({ ...stats, weight: e.target.value.replace(/[^\d.]/g, '') })} /></label></div>
           <div className="flex gap-2.5"><Btn kind="bare" onClick={() => basics(true)}>Skip</Btn><Btn kind="main" className="flex-1" onClick={() => basics(false)}>Continue</Btn></div></>}
-        {step === 'experience' && <div className="grid gap-2">{['Just starting out', 'Some experience', 'Experienced / train regularly'].map((x) => <Btn key={x} className="justify-start" onClick={() => experience(x)}>{x}</Btn>)}</div>}
+        {step === 'experience' && <div className="grid gap-2">{[['Just starting out', 'New to this, or it’s been a long while'], ['Some experience', 'I’ve worked out on and off'], ['Experienced / train regularly', 'I train most weeks']].map(([x, sub]) => <Btn key={x} className="!justify-start !text-left" onClick={() => experience(x)}><span><span className="block text-[16px]">{x}</span><span className="block text-[14px] font-normal text-dusk-300">{sub}</span></span></Btn>)}</div>}
         {step === 'goal' && <><div className="no-bar -mx-5 flex gap-2 overflow-x-auto px-5">{['Lose half a pound a week', 'Get stronger', 'More energy, feel better', 'Run a 5K'].map((g) => <Chip key={g} className="shrink-0" onClick={() => goal(g)}>{g}</Chip>)}</div><Composer auto placeholder="I want to lose half a pound a week. Busy mom, 20 minutes, I have dumbbells…" onSend={goal} busy={!!busy} /></>}
         {step === 'more' && <><Composer placeholder="Your answer" onSend={more} /><Btn kind="bare" className="w-full" onClick={() => more('')}>Skip this one</Btn></>}
         {step === 'days' && <><div className="grid grid-cols-7 gap-1.5">{DAYS.map((x) => <button key={x} type="button" aria-pressed={d.trainDays.includes(x)} onClick={() => flip('trainDays', x)} className={cx('h-12 rounded-xl border text-[15px] font-medium', d.trainDays.includes(x) ? 'border-glow-400 bg-glow-400 text-dusk-950' : 'border-dusk-700 bg-soft')}>{x}</button>)}</div>
@@ -134,7 +135,7 @@ export default function Onboarding() {
         {step === 'gear' && <><div className="-mx-5 max-h-[46dvh] overflow-y-auto px-5"><GearPicker v={d} onChange={(patch) => setS((p) => ({ ...p, d: { ...p.d, ...patch } }))} /></div><Btn kind="main" className="w-full" onClick={gear}>{d.equipment.length || d.gear?.trim() ? 'Continue' : 'Nothing, just me'}</Btn></>}
         {step === 'limits' && <><Composer placeholder="My left knee gets sore on stairs…" value={redo} onValue={setRedo} onSend={limits} /><Btn className="w-full" onClick={() => limits('')}>{d.limits ? 'Nothing else' : 'Nothing to worry about'}</Btn></>}
         {step === 'check' && <Btn kind="main" className="w-full" onClick={() => finishTalk('Yes, that’s right', d, '')}>Yes, that’s right</Btn>}
-        {step === 'targets' && <>{chatting && <Composer auto placeholder="A bit more protein, please" onSend={tweak} busy={!!busy} />}<Btn kind="main" className="w-full" onClick={() => showPlan(true)}>Accept targets</Btn><div className="grid grid-cols-2 gap-2.5"><Btn onClick={() => setChatting(!chatting)}>Let’s chat</Btn><Btn onClick={() => showPlan(false)}>Skip for now</Btn></div></>}
+        {step === 'targets' && <>{chatting && <Composer auto placeholder="A bit more protein, please" onSend={tweak} busy={!!busy} />}<Btn kind="main" className="w-full" onClick={() => showPlan(true)}>Sounds good</Btn><div className="grid grid-cols-2 gap-2.5"><Btn onClick={() => setChatting(!chatting)}>Change them</Btn><Btn onClick={() => showPlan(false)}>Skip for now</Btn></div></>}
         {step === 'plan' && <><Btn kind="main" className="w-full" onClick={finish}>Looks good, load my plan</Btn><Composer placeholder="Or tell me what to change…" onSend={change} busy={!!busy} /></>}
       </div>
     </div>

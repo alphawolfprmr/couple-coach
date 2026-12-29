@@ -10,6 +10,7 @@ export function fakeReply(body, seen) {
   else if (props.includes('days')) v = plan;
   else if (props.includes('question')) v = { reply: 'Two kids and full days, so 20 minutes has to really count.', question: 'What has got in the way before?' };
   else if (props.includes('items')) v = { items: [{ name: 'Turkey sandwich', calories: 420, protein: 28, carbs: 45, fat: 14 }], note: 'I assumed a regular slice of cheese.' };
+  else if (props.includes('note') && props.includes('replies')) v = { note: 'You held steady through every squat today, on your very first go. Next is an easy walk on Thursday.', replies: ['That felt good', 'I’m tired'] };
   else if (props.includes('note')) v = { note: 'Squats first today, then you’re nearly there.' };
   else if (props.includes('plan') && /actually did/i.test(said)) v = { reply: 'Fixed it. That was a solid day.', plan: null, targets: null, meal: null, remember: [], actions: { workout: { when: 'today', done: true, mode: 'replace', title: 'Run + kettlebells', moves: ['easy_run | 5 miles', 'kettlebell_swing | 4x15'] } } };
   else if (props.includes('plan') && /5 mile run/i.test(said)) v = { reply: 'Done. Five miles, then your kettlebells.', plan, targets: null, meal: null, remember: [], actions: { workout: { when: 'today', mode: 'replace', title: '5-mile run + kettlebells', moves: ['easy_run | 5 miles', /THEIR SAVED ROUTINES\n/.test(body.systemInstruction.parts[0].text) ? 'routine: my kettlebell workout' : 'kettlebell_swing | 4x12', 'full_stretch | 5 min'] } } };

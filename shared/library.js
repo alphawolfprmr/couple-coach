@@ -108,6 +108,7 @@ export function detail(ex) {
   return `${ex.sets} × ${ex.reps}${each}`;
 }
 
+export const said = (ex) => (ex.mins ? detail(ex) : `${ex.sets} ${ex.sets === 1 ? 'set' : 'sets'} of ${ex.secs ? `${ex.secs} seconds` : ex.reps}${ex.side ? ' each side' : ''}`); // "2 sets of 10", for people who don't read gym
 export function estMinutes(ex) {
   if (ex.mins) return ex.mins;
   const work = (ex.secs || ex.reps * 3.5) * (ex.side ? 2 : 1);

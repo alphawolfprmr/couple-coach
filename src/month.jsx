@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { Card, FIELD, PlanDays, cx } from './ui.jsx';
 import { dayFor, isDone, today, useStore } from './store.js';
-import { Why } from './why.jsx';
+import { Why, PlanFacts } from './why.jsx';
 import { dayMinutes, kindOf } from '../shared/library.js';
 import { ABOUT, NAMES, anchor, clampWeek, weekIndex, weekMinutes } from '../shared/block.js';
 import { DAYS, addDays, dayKey, fromIso } from '../shared/planner.js';
@@ -27,5 +27,5 @@ function LongPlan() {
 }
 export function Month() {
   const { data } = useStore(); if (data.plan.long) return <LongPlan />; const past = weekIndex(data.plan, today()) > 3;
-  return <div className="space-y-3"><Weeks plan={data.plan} />{past && <Card><p className="text-[16px]">You’ve finished these four weeks. Your next check-in builds the next four.</p></Card>}<Why why={whyPlan(data.me)} label="Why is it built this way?" /></div>;
+  return <div className="space-y-3"><PlanFacts plan={data.plan} me={data.me} /><Weeks plan={data.plan} />{past && <Card><p className="text-[16px]">You’ve finished these four weeks. Your next check-in builds the next four.</p></Card>}<Why why={whyPlan(data.me)} label="Why is it built this way?" /></div>;
 }

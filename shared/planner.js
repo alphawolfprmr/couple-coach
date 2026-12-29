@@ -81,14 +81,14 @@ export function buildPlan(me, seed = 0) {
   };
   const tune = (id) => {
     const e = make(id);
-    if (e.sets && lv === 1) e.sets = Math.min(e.sets, mins <= 20 ? 2 : 3);
+    if (e.sets) e.sets = Math.min(e.sets, mins <= (lv === 1 ? 20 : 15) ? 2 : 3 + (lv === 3 ? 1 : 0));
     return e;
   };
   const strength = (title, groups, budget = mins) => {
     const ex = []; let left = budget;
     if (budget >= 15) { ex.push(make('march', { mins: 3 })); left -= 3; }
-    const stretch = budget >= 25; if (stretch) left -= 4;
-    const cap = budget <= 20 ? 4 : budget <= 35 ? 5 : 7; let count = 0;
+    const stretch = budget >= 20; const cool = budget >= 25 ? 4 : 2; if (stretch) left -= cool;
+    const cap = budget < 20 ? 4 : budget <= 35 ? 5 : 7; let count = 0;
     for (const g of groups) {
       if (count >= cap) break;
       const id = pick(g) || pick({ squat: 'glutes', lunge: 'glutes', hinge: 'glutes', glutes: 'squat', press: 'pull', push: 'press' }[g] || 'core');
@@ -97,7 +97,7 @@ export function buildPlan(me, seed = 0) {
       if (cost > left + 1.5) continue;
       ex.push(e); left -= cost; count++;
     }
-    if (stretch) ex.push(make('full_stretch', { mins: 4 }));
+    if (stretch) ex.push(make('full_stretch', { mins: cool }));
     return { title, ex };
   };
   const A = () => strength('Full body: squat & push', ['squat', 'push', 'pull', 'core', 'glutes', 'arms']);
@@ -107,8 +107,8 @@ export function buildPlan(me, seed = 0) {
   const machines = LIBRARY.filter((x) => x.g === 'walk' && x.e.length && ok(x)).map((x) => x.id); let turn = seed;
   const cardioPick = () => (machines.length && !eq.includes('gym') ? machines[turn++ % machines.length] : [lv > 1 ? 'brisk_walk' : 'easy_walk', ...machines][turn++ % (1 + machines.length)]);
   const jog = () => (canDo('treadmill_run', eq) && !eq.includes('gym') ? 'treadmill_run' : 'run_walk');
-  const walk = (title) => ((id) => ({ title: title || (id.includes('walk') ? 'Walk & loosen up' : 'Easy cardio & stretch'), ex: [make(id, { mins: Math.max(10, Math.min(40, mins - 5)) }), make('hip_flexor_stretch', { mins: 2 }), ...(ok(BY_ID.cat_cow) ? [make('cat_cow')] : [])] }))(cardioPick());
-  const run = (id, m, title) => ({ title, ex: [make(lv === 1 ? jog() : id, { mins: Math.round(m / 5) * 5 }), make('hamstring_stretch', { mins: 3 })] });
+  const walk = (title) => ((id) => ({ title: title || (id.includes('walk') ? 'Walk & loosen up' : 'Easy cardio & stretch'), ex: [make(id, { mins: Math.max(10, Math.min(40, mins - 5)) }), make(ok(BY_ID.hip_flexor_stretch) ? 'hip_flexor_stretch' : 'full_stretch', { mins: 2 }), ...(ok(BY_ID.cat_cow) ? [make('cat_cow')] : [])] }))(cardioPick());
+  const run = (id0, m, title0) => { const calm = lv > 1 && avoid.has(id0); const id = calm ? 'easy_run' : id0, title = calm ? 'Easy run' : title0; /* no hard running for a heart that shouldn't have it */ return { title, ex: [make(lv === 1 ? jog() : id, { mins: Math.round(m / 5) * 5 }), make('hamstring_stretch', { mins: 3 })] }; };
   const runPlus = (title, groups) => { const half = Math.round(Math.max(10, mins * 0.45) / 5) * 5; const s = strength('', groups, Math.max(8, mins - half)); return { title, ex: [make(lv === 1 ? jog() : 'easy_run', { mins: half }), ...s.ex.filter((e) => e.lib !== 'march')] }; };
   const days = [...(me.trainDays?.length ? me.trainDays : ['Mon', 'Wed', 'Sat'])].sort((a, b) => DAYS.indexOf(a) - DAYS.indexOf(b));
   const n = days.length;

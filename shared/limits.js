@@ -81,3 +81,10 @@ export function careNote(limits) { // what they should hear, once, in plain word
   if (f.glp) n.push('With that medicine it’s easy to eat too little, so treat your food numbers as something to reach, not a limit. Your prescriber should know you’re starting to train.'); if (f.asthma) n.push('Keep your inhaler within reach when you train, and stop if your breathing doesn’t settle.'); return n.join('\n\n');
 }
 export const nothing = (t) => /^\s*(no|nope|none|nothing|nah|n\/?a|all good|i'?m (fine|good|healthy))(\s+(really|at all|that i know of|comes to mind|right now|to worry about))?[\s.!]*$/i.test(String(t || '').replace(/[’]/g, "'"));
+
+// Things that can't wait for a clever answer. Read by rule, so the right phone number shows up even if the AI is down.
+export function urgent(text) {
+  const t = plain(text).toLowerCase(); const hurtSelf = /\b(want(ing|ed)? to|urges? to|thoughts? (of|about)|think(ing)? (of|about)|feel like) (hurt|harm|cut)(ting|ing)? myself\b/.exec(t); // "I don't want to hurt myself lifting" is a careful beginner, not a crisis
+  if ((hurtSelf && !/\b(don'?t|do not|didn'?t|not|never|without|scared|afraid|worried|nervous)\b[^.]{0,20}$/.test(t.slice(0, hurtSelf.index)) && !/^ (some slack|a break|lifting|with|doing|at the gym|again)/.test(t.slice(hurtSelf.index + hurtSelf[0].length))) || /\b(suicid\w*|(kill|killing) myself|end(ing)? my (own )?life|(want(ing|ed)?|wish i (was|were)) (to )?(die|be dead|dead)|self[- ]?harm\w*|don'?t want to (be here|live|be alive|wake up)( anymore)?|better off without me)\b(?! laughing| at the gym| with these| on the)/.test(t)) return 'crisis';
+  const c = concernParts(text).join('. ').toLowerCase().replace(/\b(no|without|never had|don'?t have|do not have|didn'?t have|not having)( any)? (chest|trouble breathing|fainting|difficulty breathing)( \w+)?/g, ' '); return /\b(chest (pain|pressure|tight\w*|hurts?)|pain in my chest|my chest (hurts|is tight|feels tight)|can'?t (breathe|catch my breath|get my breath)|(trouble|hard time|difficulty) breathing|(just |almost |nearly )?(pass(ed|ing)? out|faint(ed|ing)?|black(ed|ing) out)|(face|arm) (is|feels|went) numb|slurr\w+)\b/.test(c) ? 'heart' : null;
+}

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { call, ApiError, DEMO, samplePartner, sampleHistory, sampleWatch } from 'virtual:net';
-import { foodTotals, iso, weekStart } from '../shared/planner.js';
+import { foodTotals, iso, weekStart, addDays, dayKey, DAY_FULL } from '../shared/planner.js';
 import { detail, fitName, estMinutes } from '../shared/library.js';
 import { editFrom, planDay } from '../shared/block.js';
 import { targetsOn } from '../shared/race.js';
@@ -103,3 +103,11 @@ export function toggleDone(date, exId, force) {
 }
 export function editDay(date, fn) { const { data } = state; const day = fn(structuredClone(dayFor(data, date))); if (data.over?.[date] || data.plan?.long) save.over(date, { ...(day.fuel ? {} : dayFor(data, date).fuel ? { fuel: dayFor(data, date).fuel } : {}), ...day }); else save.plan(editFrom(data.plan, date, day)); }
 export const coachOn = (s = state) => s.online && s.data?.coach === 'on' && !['nokey', 'badkey'].includes(s.coachDown);
+
+// Right after a workout: something true and personal. Written by the coach when it can be, by these rules when it can't.
+export function afterRules(data, date, feel) {
+  const log = data.logs[date] || {}; const first = Object.values(data.logs).filter((l) => l.finished).length <= 1; const lift = Object.values(log.sets || {}).some((s) => s.sets.some((x) => x.ok)); let next = ''; for (let i = 1; i < 8 && !next; i++) { const d = addDays(date, i), n = dayFor(data, d); if (!n.rest) next = `Next up is ${n.title} ${i === 1 ? 'tomorrow' : `on ${DAY_FULL[dayKey(d)]}`}.`; }
+  const body = [first ? 'That’s your first one, and starting is the hardest part.' : log.done?.length < log.total ? 'You did what you could today, and that counts in full.' : 'Another one done. This is how it adds up.', { easy: 'Easy is a good sign. I’ll build from here.', tough: 'Tough is useful to know. If you’d like the next one lighter, just tell me.', right: 'Just right is exactly where I want you.' }[feel], next].filter(Boolean).join(' ');
+  const tail = first && lift ? 'You might feel sore tomorrow, and a bit more the day after. That’s normal when something is new, and it fades. A gentle walk helps. Sharp pain or pain in a joint is different, so tell me if you feel that.' : ''; return { body, tail };
+}
+export async function afterword(date, feel) { if (date !== today()) return; const { body, tail } = afterRules(state.data, date, feel); const put = (after) => set((x) => ({ data: { ...x.data, after } })); set({ writing: true, tab: 'today' }); try { await flush(); const r = await api('POST', 'coach/after', { tail }); put(r.note); } catch { put([body, tail].filter(Boolean).join('\n\n')); } set({ writing: false }); }

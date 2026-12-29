@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { Check, ChevronDown, ChevronRight, Clock, HeartCrack, MessageCircle, Repeat, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { Btn, Cues, Demo, DoseEditor, Pic, Sheet, cx, show } from './ui.jsx';
 import { dayFor, editDay, logFor, set, setNow, toast, toggleDone, today, useStore, writeSet } from './store.js';
-import { BY_ID, alternatives, detail, swapTo } from '../shared/library.js';
+import { BY_ID, alternatives, detail, said, swapTo } from '../shared/library.js';
 import { fromIso } from '../shared/planner.js';
 import { Icon } from './clay.jsx';
 import { burst, buzz } from './joy.js';
@@ -19,7 +19,7 @@ export function ExRow({ ex, date, done, onOpen, readOnly, me, logs }) {
   return (
     <div className="flex items-center gap-1">
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3.5 rounded-2xl py-1.5 text-left active:bg-soft"><Pic ex={ex} className={cx('size-16 rounded-2xl', done && 'opacity-55')} />
-        <span className="min-w-0 flex-1"><span className={cx('block text-[16px] font-semibold leading-snug', done && 'text-dusk-400')}>{ex.name}</span><span className="block text-[14px] tabular-nums text-dusk-400">{now?.length && (now[0].lb || done) ? setsText(now, ex) : <>{detail(ex)}{w?.last?.top ? <span className="text-dusk-200">, last time {w.last.top} lb</span> : w?.lb ? `, try ${w.lb} lb${holdOf(ex) === 'each' ? ' each hand' : ''}` : ''}</>}</span>{ex.mi && ex.note && !done && <span className="block text-[14px] leading-snug text-dusk-200">{ex.note}</span>}<span className="flex items-center text-[13px] text-glow-300">How to do it<ChevronRight size={14} /></span></span></button>
+        <span className="min-w-0 flex-1"><span className={cx('block text-[16px] font-semibold leading-snug', done && 'text-dusk-400')}>{ex.name}</span><span className="block text-[14px] tabular-nums text-dusk-400">{now?.length && (now[0].lb || done) ? setsText(now, ex) : <>{said(ex)}{w?.last?.top ? <span className="text-dusk-200">, last time {w.last.top} lb</span> : w?.lb ? `, try ${w.lb} lb${holdOf(ex) === 'each' ? ' each hand' : ''}` : ''}</>}</span>{ex.mi && ex.note && !done && <span className="block text-[14px] leading-snug text-dusk-200">{ex.note}</span>}<span className="flex items-center text-[13px] text-glow-300">How to do it<ChevronRight size={14} /></span></span></button>
       {!readOnly && <button type="button" role="checkbox" aria-checked={done} aria-label={`${ex.name}, done`} onClick={(e) => { if (!done) { burst(e.currentTarget); buzz(); } if (toggleDone(date, ex.id)) toast('That’s the whole workout. Nice.'); }} className="grid size-14 shrink-0 place-items-center"><Tick on={done} /></button>}
     </div>
   );

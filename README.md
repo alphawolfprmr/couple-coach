@@ -125,6 +125,13 @@ Food has its own tab: calories and macros left, a diary by meal, one-tap repeats
 
 **Food, What did you eat?** searches the USDA's FoodData Central (branded and plain foods) with a free key added once in the app, under **Turn on the full food database**. The key is checked, stored on the server for the household, and never sent back to a phone. A `USDA_API_KEY` secret on the Worker works too. When a word in the search, usually a brand, isn't found there, or without a key, and for barcodes the USDA doesn't have, it also uses [Open Food Facts](https://world.openfoodfacts.org) (Open Database License), which allows only a few searches a minute. Phones talk only to this server, not to either database. Anything missing or wrong can be added from its label: Coach copies the photo, the person checks it, and it's kept in their own private list and found by its barcode next time. Amounts can be servings, grams or ounces, and are kept with each entry so they can be changed later. Android's own barcode reader is used where there is one; other phones load a small one.
 
+### How Coach earns trust
+
+- **Plans are checked by rule.** Whatever writes a plan, `shared/vet.js` checks the whole week before anyone sees it: the right level, a warm-up, legs, hips, push, pull and core, a day between strength days where possible, the time they asked for, and nothing their body or equipment rules out. If a week can't be made sound, the built-in one is used. **Why you can trust this plan** lists only what is true of that plan (`strengths`).
+- **Emergencies don't depend on AI.** `urgent` in `shared/limits.js` spots chest pain, fainting, trouble breathing and thoughts of self-harm, and shows the right number to call (US: 911 and 988) even when Gemini is down.
+- **After each workout** Coach writes a short note about it (`coach/after`). If Gemini can't, fixed rules write one. The first time, it also explains soreness.
+- Coach is told what the app can really do, how to talk to a beginner, to be honest about how sure it is, and never to invent studies. Calorie numbers under the floor are caught and corrected.
+
 ### Themes
 
 Settings, Theme: light, dark or match the phone, in five colors. It's saved per person. Quiet colors are one set of lightness steps in `src/app.css`, tinted by `--hue` and `--tint`, so a new color is one line there plus one in `src/theme.jsx` and the list in `server/handler.js`. `public/theme.js` puts the theme on before the first paint. Use `bg-paper` for pale surfaces and `text-dusk-950` on solid color; both stay put in every theme.

@@ -1,11 +1,12 @@
 import * as S from './secrets.js';
+import { vet } from '../shared/vet.js';
 import { ask, keyWorks, systemFor, SCHEMAS, CoachError } from './gemini.js';
 import { readPlanText, targetsOn } from '../shared/race.js';
 import { MEDALS } from '../shared/medals.js';
 import { FoodDown, foodSource } from './foods.js';
 import { cleanFood, cleanMeals, cleanOwn, mealSum, rank, unmet, bareCode, fullCode, homeFoods, homeMeals, mineFor } from '../shared/foods.js';
-import { careNote, nothing } from '../shared/limits.js';
-import { DAYS, dayKey, cleanPlan, cleanDay, planFromModel, shapeTargets, suggestTargets, targetBlock, remaining, foodTotals, addDays, weekStart, iso } from '../shared/planner.js';
+import { careNote, nothing, urgent } from '../shared/limits.js';
+import { DAYS, dayKey, cleanPlan, cleanDay, planFromModel, shapeTargets, suggestTargets, targetBlock, remaining, foodTotals, addDays, weekStart, iso, CAL_FLOOR } from '../shared/planner.js';
 import { BY_ID, fitName, avoidGroups, uid } from '../shared/library.js';
 import { libOf, isHC, readFoodRecords, readHealth } from '../shared/health.js';
 import { pull } from './garmin.js';
@@ -76,11 +77,11 @@ export function createHandler({ store, env = {}, json = respond }) {
     const from = addDays(today, -400);
     const [plan, logs, over, foods, favs, note, partner, reacts, weights, moves, seen] = await Promise.all([
       store.get('plan:' + me.id), store.list(`log:${me.id}:`, from), store.list(`over:${me.id}:`, weekStart(today)), store.list(`food:${me.id}:`, addDays(today, -400)),
-      store.get('favs:' + me.id), store.get(`note:${me.id}`), partnerView(me, today), store.get('react:' + me.id), store.list(`weight:${me.id}:`, from), store.list(`move:${me.id}:`, from), store.get('seen:' + me.id)]); const gar = await store.get('garmin:' + me.id), routines = await store.get('routines:' + me.id);
+      store.get('favs:' + me.id), store.get(`note:${me.id}`), partnerView(me, today), store.get('react:' + me.id), store.list(`weight:${me.id}:`, from), store.list(`move:${me.id}:`, from), store.get('seen:' + me.id)]); const after = await store.get('after:' + me.id), gar = await store.get('garmin:' + me.id), routines = await store.get('routines:' + me.id);
     const food = foods.find((x) => x.k === today)?.v;
     if (seen?.opened !== today) await store.put('seen:' + me.id, { ...seen, opened: today }); const { syncKey, ...mine } = me;
     const obj = (l) => Object.fromEntries(l.map(({ k, v }) => [k, v]));
-    return { me: { ...mine, hasSync: !!syncKey || !!gar, hasPhone: !!syncKey }, garmin: gar ? { at: gar.at || null, err: gar.err || null } : null, plan: withWeeks(plan, me), logs: obj(logs), over: obj(over), food: { ...Object.fromEntries(foods.filter(({ k }) => k >= addDays(today, -14)).map(({ k, v }) => [k, v])), [today]: food || { entries: [], base: null } }, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)]).filter(([, t]) => t.cal || t.p)), move: obj(moves), seen: seen?.at || null, weights: Object.fromEntries(weights.map(({ k, v }) => [k, v.lb])), favs: favs || [], routines: routines || [], note: note?.date === today ? note.text : null, partner, reacts: reacts || [], coach: await coachStatus(), foodKey: !!(await foodKey()), myFoods: (await store.get('foods:' + me.id)) || [], meals: (await store.get('meals:' + me.id)) || [] };
+    return { me: { ...mine, hasSync: !!syncKey || !!gar, hasPhone: !!syncKey }, garmin: gar ? { at: gar.at || null, err: gar.err || null } : null, plan: withWeeks(plan, me), logs: obj(logs), over: obj(over), food: { ...Object.fromEntries(foods.filter(({ k }) => k >= addDays(today, -14)).map(({ k, v }) => [k, v])), [today]: food || { entries: [], base: null } }, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)]).filter(([, t]) => t.cal || t.p)), move: obj(moves), seen: seen?.at || null, weights: Object.fromEntries(weights.map(({ k, v }) => [k, v.lb])), favs: favs || [], routines: routines || [], note: note?.date === today ? note.text : null, after: after?.date === today ? after.text : null, partner, reacts: reacts || [], coach: await coachStatus(), foodKey: !!(await foodKey()), myFoods: (await store.get('foods:' + me.id)) || [], meals: (await store.get('meals:' + me.id)) || [] };
   }
   const foodKey = async () => env.USDA_API_KEY || (await store.get('foodkey'))?.key || null; // one free key for the household, never sent back to a phone
   async function coachStatus(fresh) {
@@ -133,7 +134,7 @@ export function createHandler({ store, env = {}, json = respond }) {
     },
   };
   async function wipe(me) {
-    for (const p of ['plan', 'favs', 'routines', 'chat', 'mem', 'brief', 'foods', 'meals', 'react', 'note', 'seen', 'push', 'nudged', 'garmin']) await store.del(`${p}:${me.id}`);
+    for (const p of ['plan', 'favs', 'routines', 'chat', 'mem', 'brief', 'foods', 'meals', 'react', 'note', 'after', 'seen', 'push', 'nudged', 'garmin']) await store.del(`${p}:${me.id}`);
     for (const p of ['log', 'food', 'over', 'weight', 'move', 'hc', 'raw']) for (const { k } of await store.list(`${p}:${me.id}:`)) await store.del(`${p}:${me.id}:${k}`);
     if (me.syncKey) await store.del('sync:' + me.syncKey);
   }
@@ -149,7 +150,8 @@ export function createHandler({ store, env = {}, json = respond }) {
     const usual = {}; for (const { v } of foods) for (const e of v.entries || []) { const k = e.name.toLowerCase(); usual[k] = { name: e.name, n: (usual[k]?.n || 0) + 1, cal: e.cal, p: e.p }; }
     for (const x of ((await store.get('foods:' + me.id)) || []).filter((y) => y.n > 5).slice(0, 25)) { const k = x.name.toLowerCase(); if (!usual[k]) usual[k] = { name: x.name, n: x.n / 20, cal: Math.round(x.per.cal), p: Math.round(x.per.p), per: x.u === 'each' ? `1 ${x.sizes[0]?.l || 'serving'}` : `100 ${x.u}` }; }
     const meals = ((await store.get('meals:' + me.id)) || []).slice(0, 25).map((m) => ({ name: m.name, ...mealSum(m) }));
-    return { meals, usual: Object.values(usual).sort((a, b) => b.n - a.n).slice(0, 20), brief, over, targets: targetsOn(me, plan, over, today), routines: await store.get('routines:' + me.id), me, plan, logs, food, mem, today, partner, weights, move, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)])) };
+    let now = ''; try { now = new Intl.DateTimeFormat('en-US', { timeZone: me.tz || 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date()); } catch { /* no clock, no harm */ }
+    return { now, meals, usual: Object.values(usual).sort((a, b) => b.n - a.n).slice(0, 20), brief, over, targets: targetsOn(me, plan, over, today), routines: await store.get('routines:' + me.id), me, plan, logs, food, mem, today, partner, weights, move, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)])) };
   }
   async function askCoach(kind, ctx, contents) {
     await limit('coach:' + ctx.me.id, 200, 1440);
@@ -169,6 +171,8 @@ export function createHandler({ store, env = {}, json = respond }) {
     const eq = (g.equipment || []).filter((k) => GEAR_LABEL[k]); if (eq.length) f.equipment = [...new Set([...eq, ...(f.equipment || [])])]; if (g.careful_with && !nothing(g.careful_with)) { const mine = f.limits || '', theirs = txt(g.careful_with, 300); const had = avoidGroups(theirs); f.limits = mine && ([...avoidGroups(mine)].some((x) => !had.has(x)) || careNote(mine) !== careNote(theirs)) ? txt(`${theirs}. ${mine}`, 300) : theirs; } if (g.goal) f.aim = { ...f.aim, ...aimFrom(g.goal) }; return f;
   }
   const aimFrom = (g) => ({ ...(g.pounds_per_week > 2 ? { rate: Math.min(20, g.pounds_per_week) } : {}), ...cleanAim({ type: g.type, rate: g.pounds_per_week, target: g.target_weight_lb, by: g.by_date, event: g.event, steps: g.daily_steps }) });
+  // a daily calorie number that's too low, unless it's the size of a gap ("250 calories a day under")
+  const tooLow = (t) => [...String(t).matchAll(/(\d[\d,]{2,4})\s*(?:k?cal(?:ories)?)\s*(?:a|per|each)\s*day(.{0,24})/gi)].some((m) => { const v = +m[1].replace(/,/g, ''); return v >= 500 && v < CAL_FLOOR && !/^\s*(under|below|less|fewer|deficit|short|more|extra|over|above)/i.test(m[2]) && !/(cut|deficit|gap|burn\w*|under|less|fewer|never|not|below)\D{0,30}$/i.test(t.slice(Math.max(0, m.index - 40), m.index)); });
   const coach = {
     async intake(who, b, today) {
       const ctx = await coachCtx(who, today);
@@ -179,7 +183,7 @@ export function createHandler({ store, env = {}, json = respond }) {
       const ctx = await coachCtx(who, today);
       ctx.plan = withWeeks(ctx.plan, who.me); if (b.current) ctx.plan = cleanPlan(b.current);
       const how = { first: 'Write my first week.', revise: `Change my week like this: ${txt(b.text, 800)}`, block: `I just finished a four-week block. It felt: ${txt(b.feel, 20)}. ${txt(b.text, 800)} Write week one of my next four weeks. The current plan shown is a sensible starting point: keep what is working, freshen a few moves, and stay near that difficulty.` }[b.mode] || 'Write my week.';
-      const plan = planFromModel(await askCoach('plan', ctx, says(how)), who.me, { lockDays: b.mode === 'first' });
+      const raw = planFromModel(await askCoach('plan', ctx, says(how)), who.me, { lockDays: b.mode === 'first' }); const plan = raw && vet(raw, who.me, b.mode === 'revise' ? { asked: txt(b.text, 800) } : { full: true });
       if (!plan) throw new Oops(503, 'That week didn’t come through cleanly', { coach: 'garbled' });
       return { plan };
     },
@@ -211,6 +215,11 @@ export function createHandler({ store, env = {}, json = respond }) {
       const r = await askCoach('label', { me: who.me, today }, says('Copy this nutrition label.', b.image)); const v = (x, hi) => Math.min(hi, Math.max(0, Math.round((Number(x) || 0) * 10) / 10)); if (!r.readable) throw new Oops(422, 'I couldn’t read that label. Try again closer up, with good light, or type it in.');
       return { name: txt(r.name, 80), brand: txt(r.brand, 40), serving: txt(r.serving, 40), size: v(r.serving_amount, 2000), u: r.serving_unit === 'ml' ? 'ml' : 'g', cal: v(r.calories, 5000), p: v(r.protein, 500), c: v(r.carbs, 1000), f: v(r.fat, 500) };
     },
+    async after(who, b, today) { // what a coach texts right after a workout. Once per day
+      const old = await store.get('after:' + who.me.id); if (old?.date === today) return { note: old.text }; const log = await store.get(`log:${who.me.id}:${today}`); if (!log?.finished) throw new Oops(400, 'Finish a workout first.');
+      const r = await askCoach('after', await coachCtx(who, today), says(`I just finished: ${txt(log.title, 60)}, ${log.done.length} of ${log.total} moves. It felt: ${{ easy: 'easy, I had more in me', right: 'just right', tough: 'tough' }[log.feel] || 'I didn’t say'}.${log.note ? ` I also want to tell you: ${txt(log.note, 400)}` : ''}`)); const text = [txt(r.note, 400), txt(b.tail, 300)].filter(Boolean).join('\n\n'); if (!r.note) throw new Oops(503, 'Nothing came through', { coach: 'garbled' });
+      await store.put('after:' + who.me.id, { date: today, text }); const { me, dk } = who; const chat = await secret('chat:' + me.id, dk, []); const say = (r.replies || []).map((x) => txt(x, 60)).filter(Boolean).slice(0, 2); const flag = urgent(log.note || ''); await keep('chat:' + me.id, dk, [...chat, { id: uid(), role: 'coach', text, at: Date.now(), ...(say.length ? { replies: say } : {}), ...(flag ? { help: flag } : {}) }].slice(-200)); return { note: text };
+    },
     async daily(who, b, today) {
       const old = await store.get('note:' + who.me.id); if (old?.date === today) return { note: old.text };
       const r = await askCoach('daily', await coachCtx(who, today), says('Write today’s note.'));
@@ -226,7 +235,7 @@ export function createHandler({ store, env = {}, json = respond }) {
       const r = await askCoach('chat', ctx, [...past, ...says(text || 'What do you think of this?', b.image)]);
       const msg = { id: uid(), role: 'coach', text: txt(r.reply, 4000), at: Date.now() };
       const say = (r.replies || []).map((x) => txt(x, 60)).filter(Boolean).slice(0, 3); if (say.length) msg.replies = say;
-      if (r.plan && (!ctx.plan?.long || /\b(new|different|replace|scrap|start over|from scratch|rebuild|instead of)\b[^.?!]{0,40}\b(plan|program|schedule|block)\b|\bstart over\b/i.test(text))) msg.plan = planFromModel(r.plan, me) || undefined; // a plan they brought isn't swapped out by a passing remark
+      if (r.plan && (!ctx.plan?.long || /\b(new|different|replace|scrap|start over|from scratch|rebuild|instead of)\b[^.?!]{0,40}\b(plan|program|schedule|block)\b|\bstart over\b/i.test(text))) { const raw = planFromModel(r.plan, me); msg.plan = (raw && vet(raw, me, { asked: text })) || undefined; } // a plan they brought isn't swapped out by a passing remark
       if (r.targets && !targetBlock(me)) msg.targets = shapeTargets(r.targets);
       if (r.meal && !targetBlock(me)) msg.meal = { ...meal(r.meal), ingredients: (r.meal.ingredients || []).slice(0, 20).map((x) => txt(x, 100)), steps: (r.meal.steps || []).slice(0, 12).map((x) => txt(x, 300)) };
       const act = r.actions || {}; const do_ = {};
@@ -239,6 +248,8 @@ export function createHandler({ store, env = {}, json = respond }) {
       if (act.save_routine?.moves?.length) { const rx = readMoves(act.save_routine.moves, ctx.routines).ex; if (rx.length) do_.routine = { name: txt(act.save_routine.name, 60) || 'My routine', ex: rx }; } if (act.better) do_.better = txt(act.better, 100);
       if (act.careful_with) do_.limits = txt(act.careful_with, 300); for (const k in do_) if (!do_[k]) delete do_[k]; if (Object.keys(do_).length) msg.do = do_;
       if (act.goal) { const aim = settleAim(aimFrom(act.goal), me, today); if (aim && aimText(aim)) { msg.aim = aim; if (aim.type && !targetBlock(me)) msg.targets = suggestTargets({ ...me, aim }); } }
+      const flag = urgent(text); if (flag) { msg.help = flag; delete msg.plan; delete msg.replies; delete msg.meal; delete msg.targets; if (msg.do) for (const k of ['workout', 'today', 'move_to']) delete msg.do[k]; }
+      if (!targetBlock(me) && tooLow(msg.text)) msg.text += `\n\nOne thing I hold firm on: I don’t go under ${CAL_FLOOR.toLocaleString('en-US')} calories a day, so ignore any lower number.`;
       const mine = { id: uid(), role: 'me', text: text || 'Photo', photo: !!b.image, at: Date.now() - 1 };
       await keep('chat:' + me.id, dk, [...chat, mine, msg].slice(-200));
       const fresh = (r.remember || []).map((x) => txt(x, 200)).filter(Boolean).slice(0, 3);

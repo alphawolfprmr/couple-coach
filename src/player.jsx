@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { level } from '../shared/planner.js';
 import { X, Check, ChevronLeft, SkipForward, ArrowDown, ArrowUp, HeartCrack, Volume2, VolumeX } from 'lucide-react';
 import { Btn, Chip, CoachMark, Cues, Demo, Pic, cx, useBack } from './ui.jsx';
-import { dayFor, editDay, logFor, save, set, setNow, toast, toggleDone, useStore, writeSet } from './store.js';
+import { dayFor, editDay, logFor, save, set, setNow, toast, toggleDone, useStore, writeSet, afterword, today } from './store.js';
 import { SetLog } from './exercise.jsx';
 import { Why } from './why.jsx';
 import { Coachy } from './clay.jsx';
@@ -10,7 +11,7 @@ import { doneCue, fanfare, goCue, hit, hush, sound, tick, unlock } from './sound
 import { whyMove } from '../shared/why.js';
 import { HOLD, holdOf, isWeighted, keyOf, suggestWeight, volume } from '../shared/weights.js';
 import { lifts } from './progress.jsx';
-import { BY_ID, alternatives, detail, matchByName, stepLevel, swapTo } from '../shared/library.js';
+import { BY_ID, alternatives, detail, matchByName, stepLevel, swapTo, said } from '../shared/library.js';
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 function useCountdown(onEnd) { // counts from a wall-clock time, so a locked phone doesn't lose time
@@ -37,8 +38,9 @@ export default function Player({ date }) {
   const change = (id) => { const n = swapTo(ex, id); editDay(date, (d) => ({ ...d, ex: d.ex.map((e) => (e.id === ex.id ? n : e)) })); work.stop(); rest.stop(); setPhase('go'); setSwap(false); toast(`Swapped to ${n.name}`); };
   const easier = ex && stepLevel(ex, data.me, -1), harder = ex && stepLevel(ex, data.me, 1);
   const timed = Math.min(240, Math.round((Date.now() - t0.current) / 6e4)); const [mins, setMins] = useState(null); const est = Math.max(1, log.est || 0); const shownMins = mins ?? Math.max(log.mins || 0, timed >= est * 0.5 ? timed : est);
-  const finish = (feel) => { save.log(date, { ...logFor(data, date, day), title: day.title, total: day.ex.length, finished: true, feel, note: note.trim(), mins: shownMins }); set({ player: null }); toast({ easy: 'Noted. We’ll build from here.', right: 'Perfect. That’s the sweet spot.', tough: 'Thanks for telling me. I’ll keep that in mind.' }[feel] || 'Saved. Well done.'); };
+  const finish = (feel) => { save.log(date, { ...logFor(data, date, day), title: day.title, total: day.ex.length, finished: true, feel, note: note.trim(), mins: shownMins }); set({ player: null }); afterword(date, feel); if (date !== today()) toast({ easy: 'Noted. We’ll build from here.', right: 'Perfect. That’s the sweet spot.', tough: 'Thanks for telling me. I’ll keep that in mind.' }[feel] || 'Saved. Well done.'); };
 
+  const fresh = level(data.me) === 1 && Object.values(data.logs).filter((l) => l.finished).length < 2; // still learning the words
   const leave = () => { set({ player: null }); if (log.done.length && !log.finished) toast('Saved. Pick it up any time today.'); }; useBack(leave);
   if (phase === 'end') {
     const lb = volume(log); const best = lifts(data.logs).filter((l) => l.pts.length > 1 && l.pts.at(-1).d === date && l.pts.at(-1).top > Math.max(...l.pts.slice(0, -1).map((q) => q.top))); const bits = ['#e0431f', '#1f63e0', '#6d38d6', '#ffb084', '#fdf7f0'];
@@ -58,7 +60,7 @@ export default function Player({ date }) {
         <div className="flex flex-1 gap-1">{day.ex.map((e, n) => <button type="button" key={e.id} aria-label={`Go to ${e.name}`} onClick={() => go(n)} className="flex h-11 flex-1 items-center"><span className={cx('h-2 w-full rounded-full', log.done.includes(e.id) ? 'pop bg-mint' : n === i ? 'bg-glow-400' : 'bg-dusk-700')} /></button>)}</div><button type="button" onClick={() => { rest.stop(); work.stop(); setPhase('go'); set({ sheet: { kind: 'hurt', date } }); }} className="flex min-h-11 shrink-0 items-center gap-1 rounded-full bg-soft px-3 text-[14px] font-semibold text-glow-300"><HeartCrack size={16} />This hurts</button></header>
       <div ref={top} className="flex-1 space-y-4 overflow-y-auto px-5 pb-6">
         <Demo key={ex.id + ex.lib} ex={ex} height={Math.min(300, window.innerHeight * 0.34)} />
-        <div><h1 className="text-[28px] font-bold leading-tight">{ex.name}</h1><p className="mt-0.5 text-[17px] text-dusk-400">{detail(ex)}</p></div>
+        <div><h1 className="text-[28px] font-bold leading-tight">{ex.name}</h1><p className="mt-0.5 text-[17px] text-dusk-300">{said(ex)}</p>{fresh && !ex.mins && ex.sets > 1 && <p className="mt-2 rounded-2xl bg-soft px-3.5 py-2.5 text-[15px] leading-snug text-dusk-200">{ex.secs ? `Hold for ${ex.secs} seconds, rest, then ${ex.sets === 2 ? 'do it once more' : `do it ${ex.sets - 1} more times`}. I’ll time it.` : `Do ${ex.reps}, rest, then ${ex.sets === 2 ? 'do' : `do ${ex.sets - 1} more rounds of`} ${ex.reps}${ex.sets === 2 ? ' more' : ''}. I’ll tell you when.`}</p>}</div>
         {!ex.mins && <SetLog ex={ex} date={date} onSet={(n) => oneMore(n)} />}
         <Cues ex={ex} />
         <div className="flex flex-wrap gap-2">{easier && <Chip onClick={() => change(easier.id)}><ArrowDown size={16} className="mr-1.5 inline" />Make it easier</Chip>}{harder && <Chip onClick={() => change(harder.id)}><ArrowUp size={16} className="mr-1.5 inline" />Make it harder</Chip>}<Chip on={swap} onClick={() => setSwap(!swap)}>Swap this move</Chip></div>

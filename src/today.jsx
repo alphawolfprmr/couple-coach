@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CalendarClock, Check, ChevronDown, ChevronRight, Play, Plus, X, Zap } from 'lucide-react';
-import { Btn, Card, FIELD, Figure, Pic, Text, cx, show } from './ui.jsx';
+import { Btn, Card, Dots, FIELD, Figure, Pic, Text, cx, show } from './ui.jsx';
 import { DEMO, api, coachOn, dayFor, flush, isDone, local, logFor, save, set, targetsFor, toast, today, useStore } from './store.js';
 import { ExRow } from './exercise.jsx';
 import { MoveCard } from './movement.jsx';
@@ -52,7 +52,7 @@ export default function Today() {
   return (
     <div className="space-y-4">
       <section className="relative -mx-1 mt-3 space-y-3 rounded-[32px] bg-paper p-5 pt-3 text-dusk-950"><button type="button" aria-label="Settings" onClick={() => set({ tab: 'settings' })} className="absolute left-2.5 top-2.5 grid size-11 place-items-center rounded-full"><Icon name="gear" size={30} /></button><div className="flex items-end justify-between gap-2"><div className="min-w-0 pb-3 pt-11"><h1 className="text-[27px] font-bold leading-tight">{hour < 12 ? 'Morning' : hour < 18 ? 'Hi' : 'Evening'}, {me.name}</h1><p className="text-[15px] text-dusk-950/75">{fromIso(date).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p></div><button type="button" aria-label="Talk to Coach" onClick={(e) => { burst(e.currentTarget); set({ tab: 'coach' }); }} className="-mr-2"><Coachy mood={hurts ? 'care' : done ? 'cheer' : day.rest ? 'rest' : !Object.keys(data.logs).length || away >= 10 ? 'wave' : 'lift'} size={118} /></button></div>
-        <div className="text-[18px] leading-relaxed"><Text>{!done && data.note && !log.done.length ? data.note : nextNote(data, date)}</Text></div>
+        <div className="text-[18px] leading-relaxed">{done && s.writing ? <p className="flex items-center gap-3"><Dots />Writing you a note</p> : <Text>{done && data.after ? data.after : !done && data.note && !log.done.length ? data.note : nextNote(data, date)}</Text>}</div>
         <Composer placeholder="Talk to Coach" onSend={(q) => set({ tab: 'coach', coachSend: q })} />
         <div className="divide-y divide-dusk-950/10 !-mb-2 !mt-1.5">{prompts(s).slice(0, 2).map((p) => <button type="button" key={p.label} onClick={() => ask(p)} className="flex min-h-12 w-full items-center justify-between gap-3 px-1 text-left text-[16px] font-medium text-dusk-950">{p.label}<ChevronRight size={18} className="shrink-0 text-dusk-950/50" /></button>)}</div></section>
       {s.kept && <div className="rise space-y-1 rounded-[28px] bg-rest p-4 pb-2 text-dusk-950"><p className="text-[16px] leading-relaxed"><strong>I updated your plan.</strong> You told me to be careful with: {s.kept.limits}. {s.kept.changed.slice(0, 3).map((c) => (c.to ? `${c.from} is now ${c.to}` : `${c.from} is out`)).join(', ')}{s.kept.changed.length > 3 ? `, plus ${s.kept.changed.length - 3} more` : ''}.</p><div className="flex gap-5"><button type="button" className="min-h-11 font-semibold" onClick={() => set({ kept: null })}>Sounds good</button><button type="button" className="min-h-11 underline" onClick={() => { s.kept.undo(); set({ kept: null }); }}>Undo</button></div></div>}

@@ -1,16 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, Check, ChevronRight, CornerDownLeft, Lock, Plus, X } from 'lucide-react';
+import { Camera, Check, ChevronRight, CornerDownLeft, Lock, Plus, RotateCcw, X } from 'lucide-react';
 import { Btn, Card, CoachMark, Dots, PlanDays, Sheet, Text, shrink } from './ui.jsx';
 import { Bubble, Composer } from './onboarding.jsx';
 import { addFood } from './food.jsx';
 import { api, coachOn, dayFor, get, local, DEMO, save, set, targetsFor, toast, today, useStore } from './store.js';
-import { uid } from '../shared/library.js';
+import { uid, dayMinutes } from '../shared/library.js';
 import { Weeks } from './month.jsx';
 import { adjust, buildWeeks, clampWeek, isOver, nextBlock } from '../shared/block.js';
 import { Coachy } from './clay.jsx';
 import { carryOut } from './doit.js';
 import { nextUp, openers, prompts, weekLine } from './prompts.jsx';
-import { careNote, readLimits } from '../shared/limits.js';
+import { careNote, readLimits, urgent } from '../shared/limits.js';
 import { AimCard, DidIt } from './goalcard.jsx';
 import { hear } from '../shared/listen.js';
 import { readMoves, readSwap, screen } from '../shared/moves.js';
@@ -18,25 +18,31 @@ import { aimCheck, aimText, settleAim } from '../shared/goal.js';
 import { buildPlan, dayKey, daysBetween, foodTotals, remaining, suggestTargets, targetBlock, tweakTargets } from '../shared/planner.js';
 
 export const loadPlan = (plan) => { const { data } = get(); const old = data.plan; const day = dayFor(data, today()); if (data.logs[today()]?.done.length && !day.rest) save.over(today(), day); /* today's started workout stays put */ save.plan(plan.keep ? { ...plan, keep: undefined } : { ...plan, startedOn: today(), weeks: plan.weeks || buildWeeks(plan.days, data.me) }); set({ tab: 'week', sheet: null, viewing: false, month: true }); toast('Your plan is updated', () => save.plan(old)); };
-export const offlineWhy = (s) => (DEMO ? 'This preview isn’t connected to Gemini. Plain requests still work: a goal, your weight, “only have 15 minutes”, “move this to Thursday”.' : !s.online ? 'You’re offline, so I can’t reach Gemini. Everything else works, and your changes are saved on this phone.' : (s.coachDown || s.data.coach) === 'nokey' ? 'Live chat is off because the server has no Gemini key yet. I can still build plans and targets.' : (s.coachDown || s.data.coach) === 'badkey' ? 'Live chat is off because Google didn’t accept the Gemini key on the server.' : 'Gemini isn’t answering right now. I can still build plans and targets.');
+export const offlineWhy = (s) => (DEMO ? 'This preview isn’t connected to Gemini. Plain requests still work: a goal, your weight, “only have 15 minutes”, “move this to Thursday”.' : !s.online ? 'You’re offline, so I can’t reach Gemini. Everything else works, and your changes are saved on this phone.' : (s.coachDown || s.data.coach) === 'nokey' ? 'Live chat is off because the server has no Gemini key yet. I can still build plans and targets.' : (s.coachDown || s.data.coach) === 'badkey' ? 'Live chat is off because Google didn’t accept the Gemini key on the server.' : 'My connection is down for a moment. Your workouts and food still work, and I’ll be back soon.');
 
+const helpText = { heart: 'Please stop and sit down. If this is happening now, call 911. Don’t wait to see if it passes.', crisis: 'I’m really glad you told me. You deserve to talk with a real person about this right now, and I don’t want you to be alone with it. If you’re in danger, call 911.' };
 function builtIn(text, s) { // what the coach can do with no Gemini at all
-  const { data } = s; const t = text.toLowerCase(); const m = { id: uid(), role: 'coach', at: Date.now() }; const h = hear(text, today()); const sw = readSwap(text, data.routines); if (sw) { const r = readMoves(sw.moves, data.routines); const sc = screen(r.ex, data.me.limits); if (sc.ex.length) return { ...m, text: sc.out.length ? `Done, but I left out ${sc.out.join(', ')} because of what you’ve told me about your health.` : 'Done.', do: { workout: { when: sw.when, mode: 'replace', title: '', ex: sc.ex } } }; }
+  const { data } = s; const t = text.toLowerCase(); const m = { id: uid(), role: 'coach', at: Date.now() }; const flag = urgent(text); if (flag) return { ...m, text: helpText[flag], help: flag }; const h = hear(text, today()); const sw = readSwap(text, data.routines); if (sw) { const r = readMoves(sw.moves, data.routines); const sc = screen(r.ex, data.me.limits); if (sc.ex.length) return { ...m, text: sc.out.length ? `Done, but I left out ${sc.out.join(', ')} because of what you’ve told me about your health.` : 'Done.', do: { workout: { when: sw.when, mode: 'replace', title: '', ex: sc.ex } } }; }
   if (h.aim) { const aim = settleAim(h.aim, data.me, today()); const b = targetBlock(data.me); if (b && aim?.type) return { ...m, text: b }; if (aim && aimText(aim)) return { ...m, text: aim.type === 'lose' && !aim.note ? 'I like that. Steady is what lasts. Here’s how I’d set it up.' : 'Here’s how I’d set it up.', aim, ...(['lose', 'gain'].includes(aim.type) ? { targets: suggestTargets({ ...data.me, aim }) } : {}) }; }
   if (h.log_weight || h.log_steps || h.today || h.move_to) return { ...m, text: h.today === 'rest' ? 'Of course. Rest is training too.' : h.today === 'short' ? 'Totally fine. Fifteen minutes counts in full.' : h.move_to ? 'Done. No harm in moving things around.' : 'Got it, thank you.', do: h };
   const sore = /\b(hurt|sore|pain|ache|achy|injur|sprain|strain|pull|faint|dizz)/.test(t) && !/\b(better|gone|no longer|fine now)\b/.test(t) && readLimits(text);
   if (sore) return { ...m, text: careNote(sore) || 'Sorry to hear that. Don’t push through joint pain. I’ve planned around it. If it’s sharp, swollen, or no better in about a week, have a doctor or physical therapist look at it.', do: { ...h, limits: sore } };
-  if (/workout|plan|week|revise/.test(t)) { const plan = buildPlan(data.me, 1 + get().localChat.length); return { ...m, text: `Here’s a fresh plan from my built-in planner. ${plan.why}`, plan }; }
+  if (/\b(new|different|another|change|rebuild|revise|make|give|build|write|redo)\b.{0,30}\b(workouts?|plan|week|routine)\b/.test(t)) { const plan = buildPlan(data.me, 1 + get().localChat.length); return { ...m, text: `Here’s a fresh plan from my built-in planner. ${plan.why}`, plan }; }
   if (/target|macro|calorie|protein/.test(t) && !/meal|recipe|remaining/.test(t)) { const b = targetBlock(data.me); if (b) return { ...m, text: b }; const r = data.me.targets && /more|less|high|low|cut|bump/.test(t) ? tweakTargets(data.me.targets, t) : { targets: suggestTargets(data.me) }; return { ...m, text: r.note || r.targets.rationale, targets: r.targets }; }
   const left = remaining(targetsFor(data, today()), data.food[today()]);
-  if (/meal|recipe|dinner|eat/.test(t) && left && !targetBlock(data.me)) return { ...m, text: `You have about ${left.calories} calories and ${left.protein} g of protein left. A simple shape that works: a palm or two of protein, a fist of rice or potatoes, and as many vegetables as you like. I can suggest real recipes once Gemini is back.` };
-  return { ...m, text: 'I can’t answer that one until I’m connected to Gemini. Right now I can still build you a new week or work out calorie targets.' };
+  if (/meal|recipe|dinner|eat/.test(t) && left && !targetBlock(data.me)) return { ...m, text: `You have about ${left.calories} calories and ${left.protein} g of protein left. A simple shape that works: a palm or two of protein, a fist of rice or potatoes, and as many vegetables as you like. I can suggest real recipes once my connection is back.` };
+  return { ...m, retry: text, text: s.online ? 'Sorry, I lost my connection for a second there, so I couldn’t give you a proper answer. Try me again?' : 'You’re offline, so I can’t think this one through. Your workouts and everything you’ve logged still work. Ask me again when you’re back.' };
 }
 const isoOf = (at) => new Intl.DateTimeFormat('en-CA').format(new Date(at));
 const AGREE = /^((oh |ok(ay)? |yes |yep |yeah )?(yes|yep|yeah|ok(ay)?|sure|perfect|love it|load it|accept( it)?|do it|let.?s do it|(that |this |it )?(looks|sounds) (great|good|perfect)|use (it|this|that)))( to me| please| thanks| thank you)?$/i; // only a plain yes loads a suggested plan. "Yes, but..." goes to Coach
+const Tel = ({ href, children, main }) => <a href={href} className={`flex min-h-14 items-center justify-center rounded-2xl px-4 text-center text-[17px] font-semibold ${main ? 'bg-dusk-950 text-paper' : 'border border-dusk-950/30'}`}>{children}</a>;
+function Help({ kind }) { // real numbers, always the same, whatever the AI said
+  return <section className="mt-3 space-y-3 rounded-3xl bg-strength p-4 text-dusk-950"><p className="text-[16px] font-semibold leading-snug">{kind === 'crisis' ? 'You can talk to someone right now, day or night, for free.' : 'Chest pain, fainting or trouble breathing that’s happening now is an emergency.'}</p>{kind === 'crisis' ? <div className="grid grid-cols-2 gap-2"><Tel main href="tel:988">Call 988</Tel><Tel main href="sms:988">Text 988</Tel></div> : <Tel main href="tel:911">Call 911</Tel>}<p className="text-[15px] leading-snug">{kind === 'crisis' ? 'That’s the Suicide and Crisis Lifeline in the US. If you’re in immediate danger, call 911.' : 'If it already passed, skip exercise and call your doctor before you train again.'}</p></section>;
+}
 function Extras({ m, data }) {
   const [used, setUsed] = useState(false); const [open, setOpen] = useState(false);
   return <>
+    {m.help && <Help kind={m.help} />}{m.retry && <Btn className="mt-2.5" onClick={() => set((z) => { const i = z.localChat.findIndex((x) => x.id === m.id); return { localChat: z.localChat.filter((_, j) => j !== i && j !== i - 1), coachSend: m.retry }; })}><RotateCcw size={17} />Try again</Btn>}
     {m.plan && <Card className="mt-3 space-y-2 !p-4"><h3 className="text-[16px] font-semibold">{m.plan.label}</h3><PlanDays plan={m.plan} />{data.plan?.long && <p className="text-[14px] leading-snug text-amber-200">Loading this would replace the plan you brought in.</p>}{isoOf(m.at) !== today() ? <Btn className="w-full" onClick={() => loadPlan(m.plan)}>Load this older plan</Btn> : <Btn kind="main" className="w-full" disabled={used} onClick={() => { setUsed(true); loadPlan(m.plan); }}>{used ? 'Loaded' : 'Accept & load into Workouts'}</Btn>}</Card>}
     {m.done?.map((d, i) => <DidIt key={i} d={d} />)}
     {m.aim && <AimCard m={m} data={data} />}
@@ -47,11 +53,14 @@ function Extras({ m, data }) {
       <Btn kind="bare" className="!min-h-10 w-full" onClick={() => { save.favs([{ ...m.meal, id: uid() }, ...data.favs]); toast('Saved to favorites'); }}>Save to favorites</Btn></Card>}
   </>;
 }
+const hello = (data, up) => `Hi ${data.me.name}. ${!Object.keys(data.logs).length && up ? `Your first workout is **${up.day.title}**, ${/today|tomorrow/.test(up.when) ? up.when : `on ${up.when}`}, about ${dayMinutes(up.day)} minutes. I’ll show you every move.` : 'I’m here whenever you need me.'}\n\nAsk me anything, even if it feels basic. You can also just tell me things, like “I had tacos for lunch” or “can we do this tomorrow?”, and I’ll take care of it.`;
+const WAIT = ['Thinking about that', 'Looking at your plan', 'Almost there'];
+function Thinking() { const [i, setI] = useState(0); useEffect(() => { const t = setInterval(() => setI((n) => Math.min(WAIT.length - 1, n + 1)), 4500); return () => clearInterval(t); }, []); return <span className="flex items-center gap-2.5 rounded-3xl rounded-bl-md bg-card px-4 py-2.5 text-[15px]"><Dots />{WAIT[i]}</span>; }
 export default function Coach() {
   const s = useStore(); const { data } = s; const on = coachOn(s); const [chat, setChat] = useState(null); const [busy, setBusy] = useState(false); const [photo, setPhoto] = useState(null); const [ideas, setIdeas] = useState(false); const [draft, setDraft] = useState(s.coachDraft || ''); useEffect(() => { if (s.coachDraft) { setDraft(s.coachDraft); set({ coachDraft: null }); } }, [s.coachDraft]); useEffect(() => { if (chat && s.coachSend) { const q = s.coachSend; set({ coachSend: null }); send(q); } }, [chat, s.coachSend]); const end = useRef(), lastSaid = useRef(); const pick = useRef();
   useEffect(() => { api('GET', 'coach/history').then((r) => setChat(r.chat)).catch(() => setChat([])); }, []);
   const all = [...(chat || []), ...s.localChat].sort((a, b) => a.at - b.at);
-  useEffect(() => { const l = lastSaid.current; if (l && !busy && all.at(-1)?.role !== 'me') l.scrollIntoView({ block: 'start' }); else end.current?.scrollIntoView({ block: 'end' }); }, [chat, busy, s.localChat]); // land on the start of a new reply, not the bottom of a long one
+  useEffect(() => { if (!all.length) return; const l = lastSaid.current; if (l && !busy && all.at(-1)?.role !== 'me') l.scrollIntoView({ block: 'start' }); else end.current?.scrollIntoView({ block: 'end' }); }, [chat, busy, s.localChat]); // land on the start of a new reply, not the bottom of a long one
   async function send(text) {
     const prev = all.at(-1); if (prev?.plan && isoOf(prev.at) === today() && !data.plan?.long && AGREE.test(text.replace(/[.,!]/g, '').trim())) { loadPlan(prev.plan); return; }
     local.set('hi', 1); set({ saidHi: true }); const img = photo; const mine = { id: uid(), role: 'me', text, at: Date.now(), photo: !!img }; setPhoto(null);
@@ -64,17 +73,17 @@ export default function Coach() {
   }
   const share = data.partner?.sharing && data.me.sharing; const fresh = chat && !all.length; const up = nextUp(data);
   const chips = [...prompts(s), ...(on && share ? [{ label: 'Dinner for both of us', text: `Suggest one dinner for me and ${data.partner.name} together, with a portion for each of us.` }] : [])]; const tap = (p) => (p.sheet ? set({ sheet: p.sheet }) : p.draft ? setDraft(p.draft) : send(p.text));
-  const last = all.at(-1); const next = busy || draft.trim() || photo || !last || last.role === 'me' ? [] : last.replies?.length ? last.replies.map((t) => ({ label: t, text: t })) : chips.slice(0, 2); // sits on your side of the chat, where your next message would go
+  const last = all.at(-1); const next = busy || draft.trim() || photo || !last || last.role === 'me' || last.help || last.retry ? [] : last.replies?.length ? last.replies.map((t) => ({ label: t, text: t })) : chips.slice(0, 2); // sits on your side of the chat, where your next message would go
   return (
     <div className="flex h-[calc(100dvh-5.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col">
       <header className="space-y-3 pb-3 pt-3"><div className="flex items-center gap-3.5"><Coachy mood={busy ? 'think' : 'idle'} size={78} className="-my-2 -ml-1" /><div className="min-w-0 flex-1"><h1 className="text-[26px] font-bold leading-tight">Coach</h1><p className="flex items-center gap-1.5 text-[14px] text-dusk-300"><Lock size={13} />Only you can see this chat</p></div>{!on && <span className="flex items-center gap-1.5 text-[14px] text-dusk-300"><i className="size-2 rounded-full bg-amber-300" />Offline</span>}</div>
         <button type="button" onClick={() => set({ sheet: { kind: 'gameplan' } })} className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-paper px-4 py-2 text-left text-dusk-950"><span className="min-w-0 flex-1"><span className="block text-[16px] font-semibold">{weekLine(data)}</span><span className="block truncate text-[14px] text-dusk-950/75">{up ? `Next: ${up.day.title}, ${up.when}` : 'Nothing left this week. Nice.'}</span></span><ChevronRight size={20} className="shrink-0" /></button></header>
       {!on && <p role="status" className="mb-2 rounded-2xl bg-amber-400/10 px-4 py-3 text-[15px] leading-relaxed text-amber-100">{offlineWhy(s)}</p>}
       <div className="-mx-4 flex-1 space-y-5 overflow-y-auto px-4 py-2" aria-live="polite">
-        <Bubble><Text>{`Hi ${data.me.name}. Just talk to me like a person. “I weighed 160 today.” “I had tacos for lunch.” “Can we do this tomorrow?” I’ll take care of it.`}</Text></Bubble>
+        <Bubble><Text>{hello(data, up)}</Text></Bubble>
         {fresh && <div className="space-y-2">{(on ? openers(s) : chips).map((p) => <button type="button" key={p.label} disabled={busy} onClick={() => tap(p)} className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-edge px-4 py-2 text-left text-[16px] font-medium active:bg-soft"><span className="flex-1">{p.label}</span><ChevronRight size={19} className="shrink-0 text-glow-300" /></button>)}</div>}
         {all.map((m) => (m.role === 'me' ? <Bubble key={m.id} who="me">{m.photo && <span className="mb-0.5 flex items-center gap-1.5 text-[13px] text-dusk-500"><Camera size={14} />Photo</span>}{m.text}</Bubble> : <div key={m.id} ref={m === all.at(-1) ? lastSaid : null} className="scroll-mt-3"><Bubble><Text>{m.text}</Text></Bubble><Extras m={m} data={data} /></div>))}
-        {busy && <div className="flex items-end gap-2 text-dusk-300"><CoachMark size={34} /><span className="rounded-3xl rounded-bl-md bg-card px-4 py-2.5"><Dots /></span></div>}{next.length > 0 && <div className="flex flex-col items-end" aria-label="Quick replies" role="group">{next.map((p) => <button type="button" key={p.label} onClick={() => tap(p)} className="flex min-h-11 max-w-[88%] items-center gap-2 py-1.5 text-right text-[16px] font-semibold leading-snug text-glow-300 active:text-dusk-100">{p.label}<CornerDownLeft size={17} className="shrink-0 opacity-70" /></button>)}</div>}<div ref={end} />
+        {busy && <div className="flex items-end gap-2 text-dusk-300"><CoachMark size={34} /><Thinking /></div>}{next.length > 0 && <div className="flex flex-col items-end" aria-label="Quick replies" role="group">{next.map((p) => <button type="button" key={p.label} onClick={() => tap(p)} className="flex min-h-11 max-w-[88%] items-center gap-2 py-1.5 text-right text-[16px] font-semibold leading-snug text-glow-300 active:text-dusk-100">{p.label}<CornerDownLeft size={17} className="shrink-0 opacity-70" /></button>)}</div>}<div ref={end} />
       </div>
       <div className="space-y-2.5 pt-2">
         {photo && <div className="flex items-center gap-2"><img src={photo} alt="Attached" className="size-14 rounded-xl object-cover" /><button type="button" aria-label="Remove photo" className="grid size-11 place-items-center text-dusk-400" onClick={() => setPhoto(null)}><X size={18} /></button></div>}
