@@ -54,6 +54,7 @@ export const save = {
   food(date, food) { mutate((d) => { d.food = { ...d.food, [date]: food }; d.foodDays = { ...d.foodDays, [date]: foodTotals(food) }; }); return send(`save/food/${date}`, food); },
   weight(date, lb) { mutate((d) => { d.weights = { ...d.weights }; if (lb) d.weights[date] = lb; else delete d.weights[date]; }); return send(`save/weight/${date}`, { lb }); },
   move(date, steps) { mutate((d) => { d.move = { ...d.move, [date]: { ...d.move?.[date], steps, typed: true } }; }); return send(`save/move/${date}`, { steps }); },
+  myfoods(list) { mutate((d) => { d.myFoods = list; }); return send('save/myfoods', list); },
   routines(list) { mutate((d) => { d.routines = list; }); return send('save/routines', list); },
   favs(favs) { mutate((d) => { d.favs = favs; }); return send('save/favs', favs); },
 };
