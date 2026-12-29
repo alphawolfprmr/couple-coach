@@ -1,0 +1,2 @@
+// Puts the chosen theme on before anything is drawn, so the screen never flashes the wrong color.
+(function () { var t = 'dark plum'; try { t = JSON.parse(localStorage.getItem('coach.theme')) || t; } catch (e) { /* first visit */ } var p = String(t).split(' '), d = document.documentElement.dataset; d.mode = p[0] === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : p[0]; d.color = p[1] || 'plum'; })();

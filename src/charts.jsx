@@ -15,7 +15,7 @@ export function Bars({ data, color, fmt, unit, head, label }) { // data: [{ labe
     {data.map((b, i) => { const x = i * step + (step - bw) / 2, h = y(0) - y(b.v), r = Math.min(4, h, bw / 2); return <g key={i}>{h > 0 && <path d={`M${x},${y(0)}v${-(h - r)}q0,${-r} ${r},${-r}h${bw - 2 * r}q${r},0 ${r},${r}v${h - r}z`} fill={color} opacity={d && at !== i ? 0.45 : 1} />}{(data.length - 1 - i) % every === 0 && <text x={i * step + step / 2} y={H - 6} textAnchor={i === data.length - 1 && every > 1 ? 'end' : 'middle'} dx={i === data.length - 1 && every > 1 ? step / 2 : 0} fontSize="12" fill="var(--color-dusk-400)">{b.label}</text>}</g>; })}</svg>}
     {d && <Tip x={at * step + step / 2} w={w}><strong>{fmt(d.v)}</strong> {d.tip}</Tip>}</div><Table head={head} rows={data.filter((b) => b.v).reverse().map((b) => [cap(b.tip), fmt(b.v)])} /></div>;
 }
-const Tip = ({ x, w, children }) => <div className="pointer-events-none absolute top-0 whitespace-nowrap rounded-lg bg-dusk-100 px-2.5 py-1 text-[13px] text-dusk-950" style={{ left: x, transform: `translateX(${x < 70 ? '-10%' : x > w - 70 ? '-90%' : '-50%'})` }}>{children}</div>;
+const Tip = ({ x, w, children }) => <div className="pointer-events-none absolute top-0 whitespace-nowrap rounded-lg bg-paper px-2.5 py-1 text-[13px] text-dusk-950" style={{ left: x, transform: `translateX(${x < 70 ? '-10%' : x > w - 70 ? '-90%' : '-50%'})` }}>{children}</div>;
 
 export function Line({ data, color, fmt, head, label, guide }) { // data: [{ t (day number), tip, v }]
   const [ref, w] = useWidth(); const [at, setAt] = useState(null); const vs = [...data, ...(guide || [])].map((d) => d.v); let lo = Math.min(...vs), hi = Math.max(...vs); const pad = Math.max((hi - lo) * 0.2, hi * 0.012, 1); lo = Math.floor(lo - pad); hi = Math.ceil(hi + pad);
@@ -23,7 +23,7 @@ export function Line({ data, color, fmt, head, label, guide }) { // data: [{ t (
   const near = (e) => { const px = e.clientX - e.currentTarget.getBoundingClientRect().left; let b = 0; data.forEach((q, i) => { if (Math.abs(x(q.t) - px) < Math.abs(x(data[b].t) - px)) b = i; }); setAt(b); }; const end = data.at(-1);
   return <div><div ref={ref} className="relative" style={{ height: H }}>{w > 0 && <svg width={w} height={H} role="img" aria-label={label} className="touch-pan-y" onPointerMove={near} onPointerDown={near} onPointerLeave={() => setAt(null)}>
     <Axis w={w} y={y(hi)} label={fmt(hi)} /><Axis w={w} y={y(lo)} label={fmt(lo)} />
-    {guide && <line x1={x(guide[0].t)} y1={y(guide[0].v)} x2={x(guide[1].t)} y2={y(guide[1].v)} stroke="var(--color-stretch)" strokeWidth="2" strokeDasharray="5 5" />}
+    {guide && <line x1={x(guide[0].t)} y1={y(guide[0].v)} x2={x(guide[1].t)} y2={y(guide[1].v)} stroke="var(--line-stretch)" strokeWidth="2" strokeDasharray="5 5" />}
     {data.length > 1 && <path d={data.map((q, i) => `${i ? 'L' : 'M'}${x(q.t)},${y(q.v)}`).join('')} fill="none" stroke={color} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />}
     {(data.length < 16 ? data : [end]).map((q) => <circle key={q.t} cx={x(q.t)} cy={y(q.v)} r="4.5" fill={color} stroke="var(--color-card)" strokeWidth="2" />)}
     {d && <g><line x1={x(d.t)} x2={x(d.t)} y1={TOP} y2={H - BOT} stroke="var(--color-dusk-500)" /><circle cx={x(d.t)} cy={y(d.v)} r="6" fill={color} stroke="var(--color-card)" strokeWidth="2" /></g>}

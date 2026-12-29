@@ -12,7 +12,7 @@ import { foodTotals, fromIso } from '../shared/planner.js';
 
 export const MEALS = [['b', 'Breakfast'], ['l', 'Lunch'], ['d', 'Dinner'], ['s', 'Snacks']];
 // Each meal has its own color, wherever it shows up. Written out in full so the styles get built.
-export const HUE = { b: ['bg-morning', 'text-morning'], l: ['bg-cardio', 'text-cardio'], d: ['bg-stretch', 'text-stretch'], s: ['bg-bite', 'text-bite'], '': ['bg-dusk-300', 'text-dusk-300'] };
+export const HUE = { b: ['bg-morning', 'text-morning'], l: ['bg-cardio', 'text-cardio'], d: ['bg-stretch', 'text-stretch'], s: ['bg-bite', 'text-bite'], '': ['bg-paper', 'text-dusk-300'] };
 export const mealNow = (h = new Date().getHours()) => (h >= 3 && h < 11 ? 'b' : h >= 11 && h < 15 ? 'l' : h >= 17 && h < 21 ? 'd' : 's');
 export const foodOn = (data, date) => data.food?.[date] || { entries: [], base: null };
 export const addFood = (data, items, date = today(), m = mealNow()) => { const f = foodOn(data, date); save.food(date, { ...f, entries: [...f.entries, ...items.map((e) => ({ id: uid(), name: e.name, cal: e.cal, p: e.p, c: e.c, f: e.f, m, ...(e.amt ? { amt: e.amt } : {}), ...(e.food ? { food: e.food } : {}) }))] }); };

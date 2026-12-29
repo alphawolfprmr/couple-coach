@@ -9,7 +9,7 @@ export function Why({ why, label = 'Why this?', dark }) {
     {on && <div className={cx('rise space-y-2.5 rounded-3xl p-4 text-[15px] leading-relaxed', dark ? 'bg-dusk-950/10' : 'bg-soft text-dusk-100')}>{why.text.map((t, i) => <p key={i}>{t}</p>)}<Links src={why.src} /></div>}</div>;
 }
 export function Sources({ close }) {
-  const H = ({ children }) => <h3 className="pt-2 font-head text-lg font-semibold text-white">{children}</h3>;
+  const H = ({ children }) => <h3 className="pt-2 font-head text-lg font-semibold text-dusk-100">{children}</h3>;
   return <Sheet title="Where my advice comes from" onClose={close}><div className="space-y-3 pt-1 text-[16px] leading-relaxed text-dusk-200">
     <H>From published guidance</H><p>Strength work twice a week or more, two to three sets, no need to push to your limit. Around 150 minutes of easy cardio a week, built up slowly. Earning extra weight by first doing extra reps. Slow, steady weight loss. Coming back lighter after a break.</p>
     <H>Rules of thumb</H><p>Your first weights, your calorie estimate, and the exact size of each weekly step. No study can give those numbers for one person, so I start low and follow what you log.</p>

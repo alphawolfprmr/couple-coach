@@ -116,6 +116,7 @@ export function createHandler({ store, env = {}, json = respond }) {
       const t = { name: 40, platform: 10, age: 3, height: 6, weight: 5, experience: 60, goal: 1200, followUp: 800, limits: 500, guard: 500, lastCheckin: 10, gear: 300, dumbbells: 80, aimTweak: 10, tz: 60, syncVia: 10 };
       for (const k in t) if (k in b) me[k] = txt(b[k], t[k]);
       for (const k of ['sharing', 'onboarded', 'hideNumbers', 'hideWeight', 'tourDone']) if (k in b) me[k] = !!b[k];
+      if (/^(auto|light|dark) (plum|ocean|forest|berry|plain)$/.test(b.theme)) me.theme = b.theme;
       if ('nudge' in b) me.nudge = { on: !!b.nudge?.on, hour: num(b.nudge?.hour, 23), cheers: b.nudge?.cheers !== false };
       if ('hurts' in b) me.hurts = (b.hurts || []).slice(0, 12).map((h) => ({ id: txt(h.id, 12), area: txt(h.area, 20), date: DATE.test(h.date) ? h.date : iso(new Date()), asked: DATE.test(h.asked) ? h.asked : null }));
       if ('medals' in b) me.medals = Object.fromEntries(Object.entries({ ...me.medals, ...b.medals }).filter(([k]) => MEDALS.some((m) => m.id === k)).map(([k, d]) => [k, DATE.test(d) ? d : '']));

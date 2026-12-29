@@ -3,18 +3,32 @@
 @import "@fontsource-variable/gabarito";
 @theme {
   --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif; --font-head: "Gabarito Variable", "Figtree Variable", sans-serif;
-  --color-ink: #1b1732; --color-card: #262042; --color-soft: #322a55; --color-edge: #40376a;
-  --color-dusk-100: #f6f3fd; --color-dusk-200: #e5dff5; --color-dusk-300: #cdc5e5; --color-dusk-400: #b2a8d1; --color-dusk-500: #9c92c0; --color-dusk-600: #6f6598; --color-dusk-700: #4f457c; --color-dusk-800: #3a3162; --color-dusk-950: #17112e;
+  /* the quiet colors are one set of lightness steps, tinted by the theme */
+  --color-backdrop: oklch(0.182 calc(0.044 * var(--tint)) var(--hue)); --color-ink: oklch(0.225 calc(0.051 * var(--tint)) var(--hue)); --color-card: oklch(0.269 calc(0.062 * var(--tint)) var(--hue)); --color-soft: oklch(0.317 calc(0.075 * var(--tint)) var(--hue)); --color-edge: oklch(0.372 calc(0.086 * var(--tint)) var(--hue)); --color-dusk-100: oklch(0.969 calc(0.014 * var(--tint)) var(--hue)); --color-dusk-200: oklch(0.915 calc(0.03 * var(--tint)) var(--hue)); --color-dusk-300: oklch(0.84 calc(0.045 * var(--tint)) var(--hue)); --color-dusk-400: oklch(0.754 calc(0.059 * var(--tint)) var(--hue)); --color-dusk-500: oklch(0.685 calc(0.068 * var(--tint)) var(--hue)); --color-dusk-600: oklch(0.537 calc(0.079 * var(--tint)) var(--hue)); --color-dusk-700: oklch(0.427 calc(0.09 * var(--tint)) var(--hue)); --color-dusk-800: oklch(0.348 calc(0.083 * var(--tint)) var(--hue));
+  --color-paper: #f6f3fd; --color-dusk-950: #17112e; /* paper is always pale and dusk-950 always dark, for text on solid color */
   --color-glow-100: #ffe8da; --color-glow-200: #ffd9c2; --color-glow-300: #ffc4a1; --color-glow-400: #ffb084; --color-glow-800: #a03a14;
+  --text-color-mint: #98e3c3; --text-color-stretch: #cdb8ff; --text-color-cardio: #8fcdff; --text-color-morning: #ffd27a; --text-color-bite: #ffb3cd; --text-color-amber-200: #fde68a; --text-color-amber-100: #fef3c7; --text-color-rose-300: #fda4af; --text-color-sky-300: #7dd3fc;
   --color-mint: #98e3c3; --color-strength: #ffb084; --color-cardio: #8fcdff; --color-stretch: #cdb8ff; --color-rest: #98e3c3; --color-morning: #ffd27a; --color-bite: #ffb3cd;
 }
+:root { --hue: 290; --tint: 1; --line-mint: var(--color-mint); --line-strength: var(--color-strength); --line-cardio: var(--color-cardio); --line-stretch: var(--color-stretch); }
+[data-color="ocean"] { --hue: 248; --tint: .85; } [data-color="forest"] { --hue: 168; --tint: .5; } [data-color="berry"] { --hue: 352; --tint: .8; } [data-color="plain"] { --hue: 290; --tint: .06; }
+[data-mode="dark"][data-color="plain"] { --color-backdrop: #000; --color-ink: #000; --color-card: #17171a; --color-soft: #242428; --color-edge: #35353b; }
+[data-mode="light"] {
+  --color-backdrop: oklch(0.925 calc(0.02 * var(--tint)) var(--hue)); --color-ink: oklch(0.962 calc(0.013 * var(--tint)) var(--hue)); --color-card: oklch(0.995 calc(0.003 * var(--tint)) var(--hue)); --color-soft: oklch(0.94 calc(0.022 * var(--tint)) var(--hue)); --color-edge: oklch(0.875 calc(0.032 * var(--tint)) var(--hue)); --color-dusk-100: oklch(0.23 calc(0.06 * var(--tint)) var(--hue)); --color-dusk-200: oklch(0.31 calc(0.06 * var(--tint)) var(--hue)); --color-dusk-300: oklch(0.4 calc(0.06 * var(--tint)) var(--hue)); --color-dusk-400: oklch(0.455 calc(0.06 * var(--tint)) var(--hue)); --color-dusk-500: oklch(0.5 calc(0.06 * var(--tint)) var(--hue)); --color-dusk-600: oklch(0.62 calc(0.05 * var(--tint)) var(--hue)); --color-dusk-700: oklch(0.835 calc(0.05 * var(--tint)) var(--hue)); --color-dusk-800: oklch(0.895 calc(0.032 * var(--tint)) var(--hue));
+  --color-paper: oklch(.915 calc(.045 * var(--tint)) var(--hue)); --color-glow-200: #8f3410; --color-glow-300: #a83c12; --color-glow-400: #ff9f6e;
+  --color-mint: #74d6ae; --color-rest: #8fdfbd; --color-strength: #ff9f6e; --color-cardio: #7fc3ff; --color-stretch: #c0a6ff; --color-morning: #ffc956; --color-bite: #ff9dbd;
+  --text-color-mint: #0b6b4a; --text-color-stretch: #5f34bf; --text-color-cardio: #155fa8; --text-color-morning: #845500; --text-color-bite: #ad1f58; --text-color-amber-200: #854f00; --text-color-amber-100: #6f4200; --text-color-rose-300: #b3203f; --text-color-sky-300: #155fa8;
+  --line-mint: #1f9d70; --line-strength: #e0673a; --line-cardio: #2f86d6; --line-stretch: #8a5cf0;
+}
+[data-mode="light"] body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top); background: #17112e; z-index: 100; } /* an iPhone's clock is always white */
 @layer base {
-  * { scrollbar-width: thin; scrollbar-color: #4f457c transparent; }
-  html { background: #120e24; color-scheme: dark; -webkit-text-size-adjust: 100%; }
+  * { scrollbar-width: thin; scrollbar-color: var(--color-dusk-700) transparent; }
+  html { background: var(--color-backdrop); color-scheme: dark; -webkit-text-size-adjust: 100%; }
+  html[data-mode="light"] { color-scheme: light; }
   body { @apply font-sans text-dusk-100 antialiased; overscroll-behavior-y: none; }
   button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   button:disabled { cursor: default; }
-  :focus-visible { outline: 2px solid #ffb084; outline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--color-glow-300); outline-offset: 2px; }
   input, textarea, select { font-size: 16px; } /* smaller text makes iPhones zoom in */
   h1, h2, h3 { text-wrap: balance; } h1, h2 { font-family: var(--font-head); } p { text-wrap: pretty; }
 }
@@ -59,3 +73,9 @@
 .fillup { transition: width 1s cubic-bezier(.25,1.2,.4,1) .25s; }
 button:not(:disabled):active { transform: scale(.975); } button { transition: transform .12s; }
 @media (prefers-reduced-motion: reduce) { .coachy *, .popin, .navpop, .medal-in, .movedone { animation: none !important; } .fillup { transition: none; } }
+
+.slider { appearance: none; background: transparent; cursor: pointer; }
+.slider::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--color-glow-400) var(--at), var(--color-dusk-700) var(--at)); }
+.slider::-webkit-slider-thumb { appearance: none; width: 28px; height: 28px; margin-top: -9px; border-radius: 50%; background: var(--color-glow-400); border: 4px solid var(--color-card); box-shadow: 0 0 0 1.5px var(--color-glow-400); }
+.slider::-moz-range-track { height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--color-glow-400) var(--at), var(--color-dusk-700) var(--at)); }
+.slider::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--color-glow-400); border: 4px solid var(--color-card); }

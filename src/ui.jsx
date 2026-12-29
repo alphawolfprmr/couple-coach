@@ -5,13 +5,13 @@ import { DAYS } from '../shared/planner.js';
 import { Face } from './clay.jsx';
 export const cx = (...a) => a.filter(Boolean).join(' ');
 
-const KIND = { main: 'bg-glow-400 text-dusk-950 active:bg-glow-300 font-semibold', dark: 'bg-dusk-950 text-dusk-100 active:bg-ink font-semibold', soft: 'bg-soft text-dusk-100 border border-edge active:bg-dusk-800 font-medium', white: 'bg-dusk-100 text-dusk-950 active:bg-white font-semibold', bare: 'text-dusk-400 active:text-dusk-100 font-medium', warn: 'bg-soft text-rose-300 border border-edge font-medium' };
+const KIND = { main: 'bg-glow-400 text-dusk-950 active:bg-glow-300 font-semibold', dark: 'bg-dusk-950 text-paper active:bg-dusk-950/85 font-semibold', soft: 'bg-soft text-dusk-100 border border-edge active:bg-dusk-800 font-medium', white: 'bg-paper text-dusk-950 active:bg-white font-semibold', bare: 'text-dusk-400 active:text-dusk-100 font-medium', warn: 'bg-soft text-rose-300 border border-edge font-medium' };
 export const Btn = ({ kind = 'soft', className, busy, children, disabled, ...p }) => <button type="button" disabled={disabled || busy} className={cx('inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-[15px] leading-tight transition-colors disabled:opacity-45', KIND[kind], className)} {...p}>{busy ? <Dots /> : children}</button>;
 export const Card = ({ className, children, ...p }) => <section className={cx('rounded-[28px] bg-card p-4', className)} {...p}>{children}</section>;
 export const Chip = ({ on, children, className, ...p }) => <button type="button" aria-pressed={on} className={cx('min-h-11 rounded-full border px-4 py-2 text-[15px] transition-colors', on ? 'border-glow-400 bg-glow-400/15 text-glow-200' : 'border-dusk-700 bg-soft text-dusk-200 active:bg-dusk-800', className)} {...p}>{children}</button>;
 export const Dots = () => <span className="inline-flex gap-1 py-1" role="status" aria-label="One moment">{[0, 1, 2].map((i) => <i key={i} className="dot size-1.5 rounded-full bg-current" style={{ animationDelay: `${i * 0.18}s` }} />)}</span>;
 export { CoachMark } from './clay.jsx';
-export const Text = ({ children }) => String(children || '').split(/\n{2,}/).map((para, i) => <p key={i} className={i ? 'mt-2.5' : ''}>{para.split(/(\*\*[^*]+\*\*)/).map((t, j) => (t.startsWith('**') && t.endsWith('**') ? <strong key={j} className="font-semibold text-white">{t.slice(2, -2)}</strong> : <span key={j} className="whitespace-pre-line">{t}</span>))}</p>);
+export const Text = ({ children }) => String(children || '').split(/\n{2,}/).map((para, i) => <p key={i} className={i ? 'mt-2.5' : ''}>{para.split(/(\*\*[^*]+\*\*)/).map((t, j) => (t.startsWith('**') && t.endsWith('**') ? <strong key={j} className="font-semibold text-dusk-100">{t.slice(2, -2)}</strong> : <span key={j} className="whitespace-pre-line">{t}</span>))}</p>);
 
 // The phone's own Back button closes what's on top, one step at a time, instead of leaving the app.
 const backs = []; let guard = false; const arm = () => { if (!guard) { guard = true; history.pushState({ coach: 1 }, ''); } };

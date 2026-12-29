@@ -4,6 +4,7 @@ import { Btn, Card, Chip, Dots, Sheet, Toggle, cx } from './ui.jsx';
 import { DEMO, api, boot, coachOn, forget, get, local, refresh, samplePartner, save, set, toast, today, useStore } from './store.js';
 import { BriefCard } from './bring.jsx';
 import GearPicker, { gearText } from './gear.jsx';
+import { themeName } from './theme.jsx';
 import { sound } from './sound.js';
 import { careNote } from '../shared/limits.js';
 import { leftOut } from '../shared/library.js';
@@ -23,7 +24,7 @@ export default function Settings() {
       <Group title="You"><Row title="About me" sub="Goals, schedule, equipment, things to avoid" onClick={open('about')} />{!targetBlock(me) && <Row title="Food targets" sub={me.targets ? `${me.targets.calories.toLocaleString()} calories, ${me.targets.protein} g protein` : 'None set'} onClick={open('targets')} />}<Row title="Watch and food apps" sub={me.hasSync ? (s.data.seen || s.data.garmin?.at ? 'Connected' : 'Waiting for the first update') : 'Apple Watch, Garmin, MyFitnessPal'} onClick={open('apps')} /></Group>
       <Group title="Coach"><Row title="Messages" sub={me.nudge?.on ? 'On, a few times a week' : 'Off'} onClick={open('hello')} /><Row title="Workout sounds" sub={{ chime: 'Chime', voice: 'Chime and voice', off: 'Off' }[sound().kind]} onClick={open('sound')} /></Group>
       <Group title="Privacy and partner"><Row title="What’s shared" sub={me.sharing ? `Sharing your week${partner?.name && !partner.settingUp ? ` with ${partner.name}` : ''}` : 'Your week is private'} onClick={open('privacy')} />{partner ? <Row title={partner.name} sub={partner.settingUp ? 'Still getting set up' : partner.sharing ? 'Sharing their week with you' : 'Keeping their week private'} onClick={() => set({ tab: 'week', viewing: true })} /> : <Row title="Invite my partner" sub="They get their own coach and private chat" onClick={open('invite')} />}</Group>
-      <Group title="This app">{!installed() && <Row title="Add to home screen" sub="Opens like an app, full screen" onClick={open('install')} />}<Row title="Another phone and backup" sub="Sign in elsewhere, or save a backup key" onClick={open('device')} /><Row title="Help and account" sub="Sources, connection, start over" onClick={open('help')} /></Group>
+      <Group title="This app"><Row title="Theme" sub={themeName(me.theme)} onClick={open('theme')} />{!installed() && <Row title="Add to home screen" sub="Opens like an app, full screen" onClick={open('install')} />}<Row title="Another phone and backup" sub="Sign in elsewhere, or save a backup key" onClick={open('device')} /><Row title="Help and account" sub="Sources, connection, start over" onClick={open('help')} /></Group>
     </div>
   );
 }
@@ -59,7 +60,7 @@ export function About({ close, open }) {
 export function Targets({ close }) {
   const { me } = useStore().data; const start = me.targets || suggestTargets(me); const [v, setV] = useState({ protein: start.protein, carbs: start.carbs, fat: start.fat }); const cal = v.protein * 4 + v.carbs * 4 + v.fat * 9; const t = shapeTargets({ calories: cal, protein: v.protein, fat: v.fat });
   return <Sheet title="Food targets" onClose={close} foot={<Btn kind="main" className="w-full" onClick={() => { save.me({ targets: t }); close(); toast('Targets saved'); }}>Save</Btn>}><div className="space-y-4 pt-1"><p className="text-[15px] text-dusk-400">Optional, and always yours to change. You can also ask Coach to adjust them.{useStore().data.plan?.base ? ' This is your daily average. Your plan moves it up on long-run days and down on rest days.' : ''}</p>
-    {[['protein', 'Protein', 5, 280], ['carbs', 'Carbs', 5, 600], ['fat', 'Fat', 5, 200]].map(([k, l, st, mx]) => <label key={k} className="block"><span className="flex justify-between text-[15px]"><span>{l}</span><span className="font-semibold tabular-nums">{v[k]} g</span></span><input type="range" min={30} max={mx} step={st} value={v[k]} onChange={(e) => setV({ ...v, [k]: +e.target.value })} className="mt-1 h-10 w-full accent-glow-400" /></label>)}
+    {[['protein', 'Protein', 5, 280], ['carbs', 'Carbs', 5, 600], ['fat', 'Fat', 5, 200]].map(([k, l, st, mx]) => <label key={k} className="block"><span className="flex justify-between text-[15px]"><span>{l}</span><span className="font-semibold tabular-nums">{v[k]} g</span></span><input type="range" min={30} max={mx} step={st} value={v[k]} onChange={(e) => setV({ ...v, [k]: +e.target.value })} className="slider mt-1 h-10 w-full" style={{ '--at': `${((v[k] - 30) / (mx - 30)) * 100}%` }} /></label>)}
     <p className="text-[17px] font-semibold tabular-nums">{t.calories.toLocaleString()} calories a day</p>{Math.abs(t.calories - cal) > 60 && <p className="text-[14px] text-dusk-400">I’ve kept this in a range that supports training, so the saved macros will shift a little.</p>}
     <div className="grid grid-cols-2 gap-2.5"><Btn onClick={() => { const x = suggestTargets(me); setV({ protein: x.protein, carbs: x.carbs, fat: x.fat }); }}>Suggest for me</Btn><Btn onClick={() => { save.me({ targets: null }); close(); toast('Targets removed'); }}>No targets</Btn></div></div></Sheet>;
 }

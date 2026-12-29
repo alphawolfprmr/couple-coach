@@ -304,3 +304,6 @@ test('the usual list puts this meal first, and store brands of one food show onc
 test('Coach names saved meals, one name for each', async () => {
   const { a } = await couple(); const r = await a('POST', 'coach/names', { meals: [['Rolled Oats', 'Milk'], ['Chicken breast', 'Tortilla']] }); assert.equal(r.names.length, 2); assert.match(r.names[0], /^Bowl of rolled oats/); await assert.rejects(async () => { const x = await a('POST', 'coach/names', { meals: [] }); if (x.error || x.status >= 400) throw new Error('no'); });
 });
+test('a theme belongs to one person, and only real ones are kept', async () => {
+  const { a, b } = await couple(); await a('PUT', 'save/me', { doc: { theme: 'light forest', sharing: true } }); assert.equal((await a('GET', 'state')).me.theme, 'light forest'); await a('PUT', 'save/me', { doc: { theme: 'x"><script>' } }); assert.equal((await a('GET', 'state')).me.theme, 'light forest'); const o = await b('GET', 'state'); assert.equal(o.me.theme, undefined); assert.ok(!JSON.stringify(o.partner).includes('light forest'));
+});
