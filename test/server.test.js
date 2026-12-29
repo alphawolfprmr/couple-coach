@@ -352,6 +352,7 @@ test('Coach is told what really happened, not just what was planned', async () =
 });
 test('only numbers they really said are written down, and no early promises', async () => {
   const { a } = await couple(); const r = await a('POST', 'coach/chat', { text: 'I weighed myself and I’m up two pounds. Is this even working?' }); assert.equal(r.msg.do, undefined); assert.equal(r.msg.text, 'It’s too soon to tell, and that’s completely normal. Give it three weeks.');
+  const c = await a('POST', 'coach/chat', { text: 'What are reps?' }); assert.equal(c.msg.text, 'You count your reps out loud. Tap Start workout and the app keeps track of your sets and times your rests.');
   const g = await a('POST', 'coach/chat', { text: 'The scale is up a bit' }); assert.equal(g.msg.do, undefined); assert.match(g.msg.text, /haven’t written a weight down yet/);
   const w = await a('POST', 'coach/chat', { text: 'I weighed 161 today and walked 9k steps' }); assert.equal(w.msg.do.log_weight, 161); assert.equal(w.msg.do.log_steps, 9000); assert.match(w.msg.text, /^Yes/, 'only touched when that was the question');
 });
