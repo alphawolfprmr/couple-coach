@@ -108,3 +108,7 @@ This is a coaching aid, not medical advice. It never suggests under 1,400 calori
 - `src/` the app; `src/poses.js` holds every exercise animation
 - `tools/` redraws the exercise pictures after an animation changes
 - `test/` automated tests, including a stand-in for Gemini
+
+## When the day doesn't match the plan
+
+**Count it** on a watch workout only ticks the moves it covers, or asks whether it was instead of the plan or as well as it. A finished day opens a recap of what was done, and **That's not what I did** rebuilds that day from what the watch recorded. Telling Coach what you really did works too. A plan Coach suggests changes nothing until you accept it.

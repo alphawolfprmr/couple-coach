@@ -19,8 +19,9 @@ export function ease(e, less = 1) { // a lighter version of the same thing
 }
 const mapWeek = (days, f) => Object.fromEntries(DAYS.map((d) => { const x = days?.[d] || REST; return [d, x.rest ? { ...REST, ex: x.ex || [] } : { ...x, ex: x.ex.map(f) }]; }));
 export const buildWeeks = (days, me) => [0, 1, 2, 3].map((w) => mapWeek(copy(days), (e) => (w === 3 && lightLast(me) ? ease(step(e, 2)) : step(e, Math.min(w, 2)))));
-export const NAMES = (me) => ['Find your feet', 'Build a little', 'Build a little more', lightLast(me) ? 'Lighter week' : 'Own it'];
-export const ABOUT = (me) => ['Get comfortable. Everything should feel doable.', 'A rep, a few seconds or a couple of minutes more.', 'One more small step up.', lightLast(me) ? 'Less work on purpose, because you train a lot. Then we go again.' : 'Same as last week, but smoother. That’s how you know it’s yours.'];
+const old = (me) => /^experienced/i.test(me?.experience || '');
+export const NAMES = (me) => [old(me) ? 'Settle in' : 'Find your feet', 'Build a little', 'Build a little more', lightLast(me) ? 'Lighter week' : 'Own it'];
+export const ABOUT = (me) => [old(me) ? 'Steady work at a level you can repeat.' : 'Get comfortable. Everything should feel doable.', 'A rep, a few seconds or a couple of minutes more.', 'One more small step up.', lightLast(me) ? 'Less work on purpose, because you train a lot. Then we go again.' : 'Same as last week, but smoother. That’s how you know it’s yours.'];
 
 // Someone who starts late in the week keeps week one for the whole next week too.
 export const anchor = (startedOn) => { const ws = weekStart(startedOn); return daysBetween(ws, startedOn) >= 3 ? addDays(ws, 7) : ws; };

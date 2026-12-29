@@ -3,7 +3,7 @@ import { ask, keyWorks, systemFor, SCHEMAS, CoachError } from './gemini.js';
 import { MEDALS } from '../shared/medals.js';
 import { careNote, nothing } from '../shared/limits.js';
 import { DAYS, dayKey, cleanPlan, cleanDay, planFromModel, shapeTargets, suggestTargets, targetBlock, remaining, foodTotals, addDays, weekStart, iso } from '../shared/planner.js';
-import { fitName, avoidGroups, uid } from '../shared/library.js';
+import { BY_ID, fitName, avoidGroups, uid } from '../shared/library.js';
 import { libOf, isHC, readFoodRecords, readHealth } from '../shared/health.js';
 import { pull } from './garmin.js';
 import { readMoves, screen } from '../shared/moves.js';
@@ -92,7 +92,7 @@ export function createHandler({ store, env = {}, json = respond }) {
     over: async (me, d, b) => { await store.del('note:' + me.id); return (b ? store.put(`over:${me.id}:${d}`, cleanDay(b)) : store.del(`over:${me.id}:${d}`)); },
     log: async (me, d, b) => store.put(`log:${me.id}:${d}`, {
       title: txt(b.title, 60), total: num(b.total, 30), done: (b.done || []).slice(0, 30).map((x) => txt(x, 12)), finished: !!b.finished, mins: num(b.mins, 600), est: num(b.est, 600),
-      counted: (b.counted || []).slice(0, 10).map((x) => txt(x, 40)),
+      counted: (b.counted || []).slice(0, 10).map((x) => txt(x, 40)), did: (Array.isArray(b.did) ? b.did : []).slice(0, 30).map((x) => ({ lib: BY_ID[x?.lib] ? x.lib : null, name: txt(x?.name, 60), d: txt(x?.d, 40) })),
       feel: ['easy', 'right', 'tough'].includes(b.feel) ? b.feel : null, note: txt(b.note, 300),
       sets: Object.fromEntries(Object.entries(b.sets || {}).slice(0, 30).map(([k, w]) => [txt(k, 60), { name: txt(w.name, 60), sets: (w.sets || []).slice(0, 12).map((x) => ({ lb: Math.min(1500, Math.max(0, Number(x?.lb) || 0)), reps: num(x?.reps, 999), ok: !!x?.ok })) }])),
     }),
@@ -201,9 +201,9 @@ export function createHandler({ store, env = {}, json = respond }) {
       const act = r.actions || {}; const do_ = {};
       if (act.weight_lb >= 50 && act.weight_lb < 900) do_.log_weight = act.weight_lb; if (act.ate?.length && !targetBlock(me)) do_.food = act.ate.slice(0, 5).map((x) => ({ id: uid(), ...meal(x) })); if (['short', 'rest'].includes(act.today)) do_.today = act.today; if (act.move_today_to) do_.move_to = act.move_today_to === 'tomorrow' ? 'tomorrow' : readDays(act.move_today_to)[0]; if (act.steps >= 100) do_.log_steps = num(act.steps, 99999);
       const lines = act.workout?.moves?.length ? readMoves(act.workout.moves, ctx.routines) : null; const day1 = /\b(today|tonight|tomorrow)\b/i.exec(text);
-      if (lines?.ex.length) do_.workout = { when: ['tomorrow', ...DAYS].includes(act.workout.when) ? act.workout.when : 'today', mode: act.workout.mode === 'add' ? 'add' : 'replace', title: txt(act.workout.title, 60), ex: lines.ex };
+      if (lines?.ex.length) do_.workout = { done: !!act.workout.done, when: ['tomorrow', 'yesterday', ...DAYS].includes(act.workout.when) ? act.workout.when : 'today', mode: act.workout.mode === 'add' ? 'add' : 'replace', title: txt(act.workout.title, 60), ex: lines.ex };
       else if (msg.plan && day1 && !/\b(week|weeks|plan|every|schedule)\b/i.test(text)) { const w = /tomorrow/i.test(day1[0]) ? 'tomorrow' : 'today', d = msg.plan.days[dayKey(w === 'today' ? today : addDays(today, 1))]; if (d && !d.rest) do_.workout = { when: w, mode: 'replace', title: d.title, ex: d.ex }; } // one day was asked for, so don't hand back a whole new plan
-      if (do_.workout) { delete msg.plan; delete do_.today; const sc = screen(do_.workout.ex, me.limits); do_.workout.ex = sc.ex; if (sc.out.length) msg.text += `\n\nI left out ${sc.out.join(', ')} because of what you’ve told me about your health. Check with your doctor first.`; if (!do_.workout.ex.length) delete do_.workout; }
+      if (do_.workout?.done) { delete msg.plan; delete do_.today; } else if (do_.workout) { delete msg.plan; delete do_.today; const sc = screen(do_.workout.ex, me.limits); do_.workout.ex = sc.ex; if (sc.out.length) msg.text += `\n\nI left out ${sc.out.join(', ')} because of what you’ve told me about your health. Check with your doctor first.`; if (!do_.workout.ex.length) delete do_.workout; }
       if (lines?.missing.length) msg.text += `\n\nI don’t have “${lines.missing[0]}” saved yet. Tell me what’s in it and I’ll keep it.`;
       if (act.save_routine?.moves?.length) { const rx = readMoves(act.save_routine.moves, ctx.routines).ex; if (rx.length) do_.routine = { name: txt(act.save_routine.name, 60) || 'My routine', ex: rx }; } if (act.better) do_.better = txt(act.better, 100);
       if (act.careful_with) do_.limits = txt(act.careful_with, 300); for (const k in do_) if (!do_[k]) delete do_[k]; if (Object.keys(do_).length) msg.do = do_;

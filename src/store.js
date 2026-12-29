@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { call, ApiError, DEMO, samplePartner, sampleHistory, sampleWatch } from 'virtual:net';
-import { foodTotals, iso } from '../shared/planner.js';
-import { fitName, estMinutes } from '../shared/library.js';
+import { foodTotals, iso, weekStart } from '../shared/planner.js';
+import { detail, fitName, estMinutes } from '../shared/library.js';
 import { editFrom, planDay } from '../shared/block.js';
 import { keyOf } from '../shared/weights.js';
 export { call as rawCall, ApiError, DEMO, samplePartner, sampleHistory, sampleWatch };
@@ -49,7 +49,7 @@ export const save = {
   me(patch) { mutate((d) => { d.me = { ...d.me, ...patch }; }); return send('save/me', patch); },
   plan(plan) { mutate((d) => { d.plan = plan; d.note = null; }); return send('save/plan', plan); },
   over(date, day) { mutate((d) => { d.note = null; d.over = { ...d.over }; if (day) d.over[date] = day; else delete d.over[date]; }); return send(`save/over/${date}`, day); },
-  log(date, log) { mutate((d) => { d.logs = { ...d.logs, [date]: log }; }); return send(`save/log/${date}`, log); },
+  log(date, log0) { const day = date >= weekStart(today()) && state.data.plan ? dayFor(state.data, date) : null; const log = day ? { ...log0, did: day.ex.filter((e) => log0.done.includes(e.id)).map((e) => ({ lib: e.lib, name: e.name, d: detail(e) })) } : log0; /* kept with the day, because the plan moves on */ mutate((d) => { d.logs = { ...d.logs, [date]: log }; }); return send(`save/log/${date}`, log); },
   food(date, food) { mutate((d) => { d.food = { ...d.food, [date]: food }; d.foodDays = { ...d.foodDays, [date]: foodTotals(food) }; }); return send(`save/food/${date}`, food); },
   weight(date, lb) { mutate((d) => { d.weights = { ...d.weights }; if (lb) d.weights[date] = lb; else delete d.weights[date]; }); return send(`save/weight/${date}`, { lb }); },
   move(date, steps) { mutate((d) => { d.move = { ...d.move, [date]: { ...d.move?.[date], steps, typed: true } }; }); return send(`save/move/${date}`, { steps }); },

@@ -158,7 +158,7 @@ export function cleanDay(day, inner) {
     return o;
   });
   const rest = !!day?.rest || (!ex.length && !!day?.rest);
-  return { title: String(day?.title || (rest ? REST.title : 'Workout')).slice(0, 60), rest, ex, ...(day?.short ? { short: true } : {}) };
+  return { title: String(day?.title || (rest ? REST.title : 'Workout')).slice(0, 60), rest, ex, ...(day?.short ? { short: true } : {}), ...(day?.own ? { own: true } : {}) };
 }
 export function cleanPlan(p) {
   const days = {};

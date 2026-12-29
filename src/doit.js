@@ -3,7 +3,9 @@ import { dayFor, get, save, today, logFor } from './store.js';
 import { areasIn, healed, planAround } from './protect.js';
 import { freshCopy, screen } from '../shared/moves.js';
 import { saveRoutine } from './routines.jsx';
-import { DAY_FULL, REST, addDays, dayKey, shortVersion, targetBlock } from '../shared/planner.js';
+import { setDid } from './recap.jsx';
+import { partsFromMoves } from '../shared/did.js';
+import { DAYS, DAY_FULL, REST, addDays, dayKey, shortVersion, targetBlock } from '../shared/planner.js';
 import { detail, uid } from '../shared/library.js';
 export function carryOut(a) {
   const out = []; if (!a) return out; const t = today(); const now = () => get().data; const { me } = now();
@@ -14,6 +16,10 @@ export function carryOut(a) {
     out.push({ text: `I’ll be careful with ${what}. ${sw ? `${sw}${r.changed.length > 2 ? `, plus ${r.changed.length - 2} more` : ''}.` : 'Your plan already works around it.'}`, undo: r.undo }); }
   if (a.better) { const ar = areasIn(a.better).length ? areasIn(a.better) : areasIn(`sore ${a.better}`); const r = ar.length ? healed(ar) : null; out.push(r ? { text: `I’ll stop working around your ${ar.join(' and ')}${r.back.length ? `. ${r.back.slice(0, 2).join(' and ')} ${r.back.length > 1 ? 'are' : 'is'} back` : ''}`, undo: r.undo } : { text: 'Your careful-with list is in Settings, under About me' }); }
   if (a.routine?.ex?.length) out.push({ text: `Saved “${a.routine.name}” to your routines`, undo: saveRoutine({ id: uid(), name: a.routine.name, ex: freshCopy(a.routine.ex) }) });
+  if (a.workout?.ex?.length && a.workout.done) { // what they already did
+    const w = a.workout; const date = w.when === 'yesterday' ? addDays(t, -1) : DAYS.includes(w.when) ? [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(t, -i)).find((d) => dayKey(d) === w.when) : t; const day = dayFor(now(), date), log = logFor(now(), date, day); const kept = w.mode === 'add' && !day.rest ? day.ex.filter((e) => log.done.includes(e.id)) : [];
+    const parts = [...(kept.length ? [{ name: day.title, mins: log.mins || log.est || 0, ex: kept }] : []), ...partsFromMoves(freshCopy(w.ex), (now().move?.[date]?.workouts || []).filter((x) => !kept.length || !(log.counted || []).includes(x.id)))]; const undo = setDid(date, parts, kept.length ? '' : w.title); out.push({ text: `Written down for ${date === t ? 'today' : date === addDays(t, -1) ? 'yesterday' : DAY_FULL[dayKey(date)]}: ${parts.flatMap((p) => p.ex).slice(0, 4).map((e) => `${e.name} (${detail(e)})`).join(', ')}`, undo }); return out;
+  }
   if (a.workout?.ex?.length) { // one day, exactly as asked
     const w = a.workout; const date = w.when === 'today' ? t : w.when === 'tomorrow' ? addDays(t, 1) : [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(t, i)).find((d) => dayKey(d) === w.when) || t; const was = now().over[date] || null, d0 = dayFor(now(), date), log = now().logs[date]; const more = w.mode === 'add' && !d0.rest;
     const kept = more ? d0.ex : d0.rest ? [] : d0.ex.filter((e) => log?.done.includes(e.id)); save.over(date, { title: more ? d0.title : w.title || `${w.ex[0].name}${w.ex[0].mins && w.ex.some((e) => e.sets) ? ' + strength' : ''}`, rest: false, ex: [...kept, ...freshCopy(w.ex)] }); if (log?.finished) save.log(date, { ...log, finished: false }); // moves already ticked off stay

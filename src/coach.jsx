@@ -32,10 +32,12 @@ function builtIn(text, s) { // what the coach can do with no Gemini at all
   if (/meal|recipe|dinner|eat/.test(t) && left && !targetBlock(data.me)) return { ...m, text: `You have about ${left.calories} calories and ${left.protein} g of protein left. A simple shape that works: a palm or two of protein, a fist of rice or potatoes, and as many vegetables as you like. I can suggest real recipes once Gemini is back.` };
   return { ...m, text: 'I can’t answer that one until I’m connected to Gemini. Right now I can still build you a new week or work out calorie targets.' };
 }
+const isoOf = (at) => new Intl.DateTimeFormat('en-CA').format(new Date(at));
+const AGREE = /^((oh |ok(ay)? |yes |yep |yeah )?(yes|yep|yeah|ok(ay)?|sure|perfect|love it|load it|accept( it)?|do it|let.?s do it|(that |this |it )?(looks|sounds) (great|good|perfect)|use (it|this|that)))( to me| please| thanks| thank you)?$/i; // only a plain yes loads a suggested plan. "Yes, but..." goes to Coach
 function Extras({ m, data }) {
   const [used, setUsed] = useState(false); const [open, setOpen] = useState(false);
   return <>
-    {m.plan && <Card className="mt-3 space-y-2 !p-4"><h3 className="text-[16px] font-semibold">{m.plan.label}</h3><PlanDays plan={m.plan} /><Btn kind="main" className="w-full" onClick={() => loadPlan(m.plan)}>Accept & load into Workouts</Btn></Card>}
+    {m.plan && <Card className="mt-3 space-y-2 !p-4"><h3 className="text-[16px] font-semibold">{m.plan.label}</h3><PlanDays plan={m.plan} />{isoOf(m.at) !== today() ? <Btn className="w-full" onClick={() => loadPlan(m.plan)}>Load this older plan</Btn> : <Btn kind="main" className="w-full" disabled={used} onClick={() => { setUsed(true); loadPlan(m.plan); }}>{used ? 'Loaded' : 'Accept & load into Workouts'}</Btn>}</Card>}
     {m.done?.map((d, i) => <DidIt key={i} d={d} />)}
     {m.aim && <AimCard m={m} data={data} />}
     {m.targets && !m.aim && <Card className="mt-3 space-y-3 !p-4"><div className="grid grid-cols-4 text-center">{[['Calories', m.targets.calories], ['Protein', `${m.targets.protein}g`], ['Carbs', `${m.targets.carbs}g`], ['Fat', `${m.targets.fat}g`]].map(([l, v]) => <div key={l}><p className="text-[18px] font-semibold tabular-nums">{v}</p><p className="text-[13px] text-dusk-400">{l}</p></div>)}</div><Btn kind="main" className="w-full" disabled={used} onClick={() => { const old = data.me.targets; save.me({ targets: m.targets }); setUsed(true); toast('Targets saved', () => { save.me({ targets: old }); setUsed(false); }); }}>{used ? 'Saved' : 'Accept & save targets'}</Btn></Card>}
@@ -51,6 +53,7 @@ export default function Coach() {
   const all = [...(chat || []), ...s.localChat].sort((a, b) => a.at - b.at);
   useEffect(() => { const l = lastSaid.current; if (l && !busy && all.at(-1)?.role !== 'me') l.scrollIntoView({ block: 'start' }); else end.current?.scrollIntoView({ block: 'end' }); }, [chat, busy, s.localChat]); // land on the start of a new reply, not the bottom of a long one
   async function send(text) {
+    const prev = all.at(-1); if (prev?.plan && isoOf(prev.at) === today() && AGREE.test(text.replace(/[.,!]/g, '').trim())) { loadPlan(prev.plan); return; }
     local.set('hi', 1); set({ saidHi: true }); const img = photo; const mine = { id: uid(), role: 'me', text, at: Date.now(), photo: !!img }; setPhoto(null);
     if (!on) { const st = get(); const b = builtIn(text, st); const done = carryOut(b.do); set((z) => ({ localChat: [...z.localChat, mine, { ...b, done, at: Date.now() + 1 }] })); return; }
     setBusy(true); setChat((c) => [...(c || []), mine]);
