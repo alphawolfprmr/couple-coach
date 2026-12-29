@@ -3,6 +3,7 @@ import { call, ApiError, DEMO, samplePartner, sampleHistory, sampleWatch } from 
 import { foodTotals, iso, weekStart } from '../shared/planner.js';
 import { detail, fitName, estMinutes } from '../shared/library.js';
 import { editFrom, planDay } from '../shared/block.js';
+import { targetsOn } from '../shared/race.js';
 import { keyOf } from '../shared/weights.js';
 export { call as rawCall, ApiError, DEMO, samplePartner, sampleHistory, sampleWatch };
 
@@ -79,6 +80,7 @@ export async function boot() {
 export function forget() { local.set('data', null); local.set('outbox', null); local.set('onboard', null); local.set('setup', null); outbox = []; set({ data: null, localChat: [], sheet: null, player: null, tab: 'today' }); }
 
 // ---- small shared readings of the data ----
+export const targetsFor = (data, date) => targetsOn(data.me, data.plan, data.over, date);
 export const dayFor = (data, date) => fitName(data.over?.[date]) || planDay(data.plan, date);
 export const logFor = (data, date, day) => ({ title: day.title, total: day.ex.length, done: [], finished: false, feel: null, note: '', sets: {}, mins: 0, est: 0, ...data.logs?.[date] });
 const estOf = (day, done) => Math.round(day.ex.filter((e) => done.includes(e.id)).reduce((t, e) => t + estMinutes(e), 0));
@@ -97,5 +99,5 @@ export function toggleDone(date, exId, force) {
   const done = on ? [...new Set([...log.done, exId])] : log.done.filter((x) => x !== exId); const all = day.ex.every((e) => done.includes(e.id));
   save.log(date, { ...log, title: day.title, total: day.ex.length, done, est: estOf(day, done), finished: on ? log.finished || all : false }); return all && on;
 }
-export function editDay(date, fn) { const { data } = state; const day = fn(structuredClone(dayFor(data, date))); if (data.over?.[date]) save.over(date, day); else save.plan(editFrom(data.plan, date, day)); }
+export function editDay(date, fn) { const { data } = state; const day = fn(structuredClone(dayFor(data, date))); if (data.over?.[date] || data.plan?.long) save.over(date, { ...(day.fuel ? {} : dayFor(data, date).fuel ? { fuel: dayFor(data, date).fuel } : {}), ...day }); else save.plan(editFrom(data.plan, date, day)); }
 export const coachOn = (s = state) => s.online && s.data?.coach === 'on' && !['nokey', 'badkey'].includes(s.coachDown);

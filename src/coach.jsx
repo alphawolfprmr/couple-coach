@@ -3,10 +3,10 @@ import { Camera, Check, ChevronRight, CornerDownLeft, Lock, Plus, X } from 'luci
 import { Btn, Card, CoachMark, Dots, PlanDays, Sheet, Text, shrink } from './ui.jsx';
 import { Bubble, Composer } from './onboarding.jsx';
 import { addFood } from './food.jsx';
-import { api, coachOn, dayFor, get, local, DEMO, save, set, toast, today, useStore } from './store.js';
+import { api, coachOn, dayFor, get, local, DEMO, save, set, targetsFor, toast, today, useStore } from './store.js';
 import { uid } from '../shared/library.js';
 import { Weeks } from './month.jsx';
-import { adjust, buildWeeks, clampWeek, nextBlock, weekIndex } from '../shared/block.js';
+import { adjust, buildWeeks, clampWeek, isOver, nextBlock } from '../shared/block.js';
 import { Coachy } from './clay.jsx';
 import { carryOut } from './doit.js';
 import { nextUp, openers, prompts, weekLine } from './prompts.jsx';
@@ -28,7 +28,7 @@ function builtIn(text, s) { // what the coach can do with no Gemini at all
   if (sore) return { ...m, text: careNote(sore) || 'Sorry to hear that. Don’t push through joint pain. I’ve planned around it. If it’s sharp, swollen, or no better in about a week, have a doctor or physical therapist look at it.', do: { ...h, limits: sore } };
   if (/workout|plan|week|revise/.test(t)) { const plan = buildPlan(data.me, 1 + get().localChat.length); return { ...m, text: `Here’s a fresh plan from my built-in planner. ${plan.why}`, plan }; }
   if (/target|macro|calorie|protein/.test(t) && !/meal|recipe|remaining/.test(t)) { const b = targetBlock(data.me); if (b) return { ...m, text: b }; const r = data.me.targets && /more|less|high|low|cut|bump/.test(t) ? tweakTargets(data.me.targets, t) : { targets: suggestTargets(data.me) }; return { ...m, text: r.note || r.targets.rationale, targets: r.targets }; }
-  const left = remaining(data.me.targets, data.food[today()]);
+  const left = remaining(targetsFor(data, today()), data.food[today()]);
   if (/meal|recipe|dinner|eat/.test(t) && left && !targetBlock(data.me)) return { ...m, text: `You have about ${left.calories} calories and ${left.protein} g of protein left. A simple shape that works: a palm or two of protein, a fist of rice or potatoes, and as many vegetables as you like. I can suggest real recipes once Gemini is back.` };
   return { ...m, text: 'I can’t answer that one until I’m connected to Gemini. Right now I can still build you a new week or work out calorie targets.' };
 }
@@ -37,7 +37,7 @@ const AGREE = /^((oh |ok(ay)? |yes |yep |yeah )?(yes|yep|yeah|ok(ay)?|sure|perfe
 function Extras({ m, data }) {
   const [used, setUsed] = useState(false); const [open, setOpen] = useState(false);
   return <>
-    {m.plan && <Card className="mt-3 space-y-2 !p-4"><h3 className="text-[16px] font-semibold">{m.plan.label}</h3><PlanDays plan={m.plan} />{isoOf(m.at) !== today() ? <Btn className="w-full" onClick={() => loadPlan(m.plan)}>Load this older plan</Btn> : <Btn kind="main" className="w-full" disabled={used} onClick={() => { setUsed(true); loadPlan(m.plan); }}>{used ? 'Loaded' : 'Accept & load into Workouts'}</Btn>}</Card>}
+    {m.plan && <Card className="mt-3 space-y-2 !p-4"><h3 className="text-[16px] font-semibold">{m.plan.label}</h3><PlanDays plan={m.plan} />{data.plan?.long && <p className="text-[14px] leading-snug text-amber-200">Loading this would replace the plan you brought in.</p>}{isoOf(m.at) !== today() ? <Btn className="w-full" onClick={() => loadPlan(m.plan)}>Load this older plan</Btn> : <Btn kind="main" className="w-full" disabled={used} onClick={() => { setUsed(true); loadPlan(m.plan); }}>{used ? 'Loaded' : 'Accept & load into Workouts'}</Btn>}</Card>}
     {m.done?.map((d, i) => <DidIt key={i} d={d} />)}
     {m.aim && <AimCard m={m} data={data} />}
     {m.targets && !m.aim && <Card className="mt-3 space-y-3 !p-4"><div className="grid grid-cols-4 text-center">{[['Calories', m.targets.calories], ['Protein', `${m.targets.protein}g`], ['Carbs', `${m.targets.carbs}g`], ['Fat', `${m.targets.fat}g`]].map(([l, v]) => <div key={l}><p className="text-[18px] font-semibold tabular-nums">{v}</p><p className="text-[13px] text-dusk-400">{l}</p></div>)}</div><Btn kind="main" className="w-full" disabled={used} onClick={() => { const old = data.me.targets; save.me({ targets: m.targets }); setUsed(true); toast('Targets saved', () => { save.me({ targets: old }); setUsed(false); }); }}>{used ? 'Saved' : 'Accept & save targets'}</Btn></Card>}
@@ -53,7 +53,7 @@ export default function Coach() {
   const all = [...(chat || []), ...s.localChat].sort((a, b) => a.at - b.at);
   useEffect(() => { const l = lastSaid.current; if (l && !busy && all.at(-1)?.role !== 'me') l.scrollIntoView({ block: 'start' }); else end.current?.scrollIntoView({ block: 'end' }); }, [chat, busy, s.localChat]); // land on the start of a new reply, not the bottom of a long one
   async function send(text) {
-    const prev = all.at(-1); if (prev?.plan && isoOf(prev.at) === today() && AGREE.test(text.replace(/[.,!]/g, '').trim())) { loadPlan(prev.plan); return; }
+    const prev = all.at(-1); if (prev?.plan && isoOf(prev.at) === today() && !data.plan?.long && AGREE.test(text.replace(/[.,!]/g, '').trim())) { loadPlan(prev.plan); return; }
     local.set('hi', 1); set({ saidHi: true }); const img = photo; const mine = { id: uid(), role: 'me', text, at: Date.now(), photo: !!img }; setPhoto(null);
     if (!on) { const st = get(); const b = builtIn(text, st); const done = carryOut(b.do); set((z) => ({ localChat: [...z.localChat, mine, { ...b, done, at: Date.now() + 1 }] })); return; }
     setBusy(true); setChat((c) => [...(c || []), mine]);
@@ -87,8 +87,9 @@ const Idea = ({ I, children, onClick }) => <button type="button" onClick={onClic
 
 export function CheckIn({ close }) {
   const s = useStore(); const { data } = s; const [feel, setFeel] = useState(null); const [text, setText] = useState(''); const [busy, setBusy] = useState(false); const [plan, setPlan] = useState(null);
-  const t = today(); const idx = clampWeek(data.plan, t); const early = ['Mon', 'Tue', 'Wed'].includes(dayKey(t)); const at = early && idx > 0 ? idx - 1 : idx; const over = weekIndex(data.plan, t) > 3 || (idx === 3 && !early); // which week they're talking about, and whether the block is done
+  const me0 = data.me; const t = today(); const idx = clampWeek(data.plan, t); const early = ['Mon', 'Tue', 'Wed'].includes(dayKey(t)); const at = early && idx > 0 ? idx - 1 : idx; const lg = !!data.plan?.long; const over = isOver(data.plan, t) || (idx === data.plan.weeks.length - 1 && !early); // which week they're talking about, and whether the block is done
   async function build() {
+    if (lg && !over) { const old = data.plan, lc = me0.lastCheckin || ''; const next = adjust(old, at, feel); if (feel === 'tough') save.plan(next); save.me({ lastCheckin: t }); const said = text.trim(); close(); toast(next.why, feel === 'tough' ? () => { save.plan(old); save.me({ lastCheckin: lc }); } : undefined); if (said) set({ tab: 'coach', coachSend: `About my week: ${said}` }); return; }
     setBusy(true); let p = null; const note = text.trim(); const ask = async (mode, current) => (await api('POST', 'coach/plan', { mode, feel, text: note, current })).plan;
     if (over) { try { const g = await ask('block', nextBlock(data.plan, data.me, feel)); p = { ...g, weeks: buildWeeks(g.days, data.me) }; } catch { p = nextBlock(data.plan, data.me, feel); } } else {
       p = { ...adjust(data.plan, at, feel), keep: true };
@@ -98,8 +99,8 @@ export function CheckIn({ close }) {
   async function change(q) { setBusy(true); try { const g = (await api('POST', 'coach/plan', { mode: 'revise', text: q, current: { days: over ? plan.weeks[0] : plan.weeks[Math.min(3, at + 1)] } })).plan; const fresh = buildWeeks(g.days, data.me); setPlan(over ? { ...g, weeks: fresh } : { ...plan, weeks: plan.weeks.map((w, k) => (k <= at ? w : fresh[Math.min(3, k - at - 1)])), why: g.why }); } catch { toast('I can’t rework it right now, but you can edit any day yourself.'); } setBusy(false); }
   const accept = () => { save.me({ lastCheckin: today() }); const { missed, ...p } = plan; loadPlan(p); };
   if (plan) return <Sheet title={over ? 'Your next four weeks' : 'The weeks ahead'} onClose={close} foot={<div className="space-y-2.5"><Btn kind="main" className="w-full" disabled={busy} onClick={accept}>{over ? 'Start my next four weeks' : 'Sounds good'}</Btn>{coachOn(s) && <Composer placeholder="Or tell me what to change…" onSend={change} busy={busy} />}</div>}><p className="pb-3 text-[16px] leading-relaxed text-dusk-200">{plan.why}{plan.missed ? ' I couldn’t work your note in, because Gemini isn’t answering. You can still swap or move anything yourself.' : ''}</p><Weeks plan={over ? { ...plan, startedOn: t } : plan} preview={over} /></Sheet>;
-  return <Sheet title={over ? 'You finished four weeks. How was it?' : 'How did the week feel?'} onClose={close}><div className="space-y-4 pt-1"><p className="text-[15px] text-dusk-300">There’s no wrong answer. If you did less than planned, that’s useful to know too.</p>{(() => { const c = !data.me.hideWeight && aimCheck(data.me, data.weights, data.foodDays, today()); return c && c.status !== 'early' ? <p className="rounded-2xl bg-soft px-4 py-3 text-[15px] leading-relaxed">{c.text}</p> : null; })()}
+  return <Sheet title={over ? (lg ? 'You finished your plan. How was it?' : 'You finished four weeks. How was it?') : 'How did the week feel?'} onClose={close}><div className="space-y-4 pt-1"><p className="text-[15px] text-dusk-300">There’s no wrong answer. If you did less than planned, that’s useful to know too.</p>{(() => { const c = !data.me.hideWeight && aimCheck(data.me, data.weights, data.foodDays, today()); return c && c.status !== 'early' ? <p className="rounded-2xl bg-soft px-4 py-3 text-[15px] leading-relaxed">{c.text}</p> : null; })()}
     <div className="grid gap-2">{[['easy', 'Easy. I’m ready for a bit more'], ['right', 'About right'], ['tough', 'Too much. Ease it back']].map(([k, l]) => <Btn key={k} aria-pressed={feel === k} className={`justify-between ${feel === k ? '!border-glow-400 !bg-glow-400/15' : ''}`} onClick={() => setFeel(k)}>{l}{feel === k && <Check size={18} className="text-glow-300" />}</Btn>)}</div>
     <textarea rows={3} className="field" placeholder="Anything different next week? Travel, soreness, a move you loved or hated…" aria-label="Anything different next week?" value={text} onChange={(e) => setText(e.target.value)} />
-    <Btn kind="main" className="w-full" disabled={!feel} busy={busy} onClick={build}>{over ? 'Build my next four weeks' : 'Shape the weeks ahead'}</Btn>{busy && <p className="text-center text-[14px] text-dusk-400">Give me up to half a minute.</p>}<Btn kind="bare" className="w-full" onClick={() => { save.me({ lastCheckin: today() }); close(); toast('Carrying on as planned'); }}>Skip it, carry on as planned</Btn></div></Sheet>;
+    <Btn kind="main" className="w-full" disabled={!feel} busy={busy} onClick={build}>{over ? 'Build my next four weeks' : lg ? 'Send it' : 'Shape the weeks ahead'}</Btn>{busy && <p className="text-center text-[14px] text-dusk-400">Give me up to half a minute.</p>}<Btn kind="bare" className="w-full" onClick={() => { save.me({ lastCheckin: today() }); close(); toast('Carrying on as planned'); }}>Skip it, carry on as planned</Btn></div></Sheet>;
 }

@@ -135,7 +135,7 @@ export function buildPlan(me, seed = 0) {
 export function shortVersion(day) {
   const main = day.ex.filter((e) => !['warmup', 'mobility'].includes(BY_ID[e.lib]?.g));
   const cardio = main.find((e) => e.mins && ['walk', 'run'].includes(BY_ID[e.lib]?.g));
-  if (cardio) return { title: `${day.title}, short version`, rest: false, short: true, ex: [{ ...cardio, id: uid(), mins: Math.min(12, cardio.mins), mi: undefined, lib: cardio.lib === 'intervals' || cardio.lib === 'tempo_run' || cardio.lib === 'long_run' ? 'easy_run' : cardio.lib, name: ['intervals', 'tempo_run', 'long_run'].includes(cardio.lib) ? 'Easy Run' : cardio.name }, make('full_stretch', { mins: 3 })] };
+  if (cardio) return { title: `${day.title}, short version`, rest: false, short: true, ex: [{ ...cardio, id: uid(), mins: Math.min(12, cardio.mins), mi: undefined, pace: undefined, ...(cardio.mi ? { note: undefined } : {}), lib: cardio.lib === 'intervals' || cardio.lib === 'tempo_run' || cardio.lib === 'long_run' ? 'easy_run' : cardio.lib, name: ['intervals', 'tempo_run', 'long_run'].includes(cardio.lib) ? 'Easy Run' : cardio.name }, make('full_stretch', { mins: 3 })] };
   const ex = [make('march', { mins: 2 })];
   for (const e of main) {
     const s = { ...e, id: uid(), sets: Math.min(2, e.sets || 2) };
@@ -146,11 +146,12 @@ export function shortVersion(day) {
 }
 
 // Accepts anything (Gemini, an old client, a typo) and returns a safe, complete week.
+const DATE = /^\d{4}-\d\d-\d\d$/;
 const clamp = (v, lo, hi, dflt) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 ? Math.min(hi, Math.max(lo, n)) : dflt; };
 export function cleanDay(day, inner) {
   const ex = (Array.isArray(day?.ex) ? day.ex : []).slice(0, 20).map((e) => {
     const x = BY_ID[e.lib]; const o = { id: String(e.id || uid()).slice(0, 12), lib: x ? x.id : null, name: String(e.name || x?.n || 'Exercise').slice(0, 60) };
-    if (e.mins) { o.mins = clamp(e.mins, 1, 600, 10); const mi = Math.round(Number(e.mi) * 10) / 10; if (mi >= 0.1 && mi <= 100) o.mi = mi; }
+    if (e.mins) { o.mins = clamp(e.mins, 1, 600, 10); const mi = Math.round(Number(e.mi) * 10) / 10; if (mi >= 0.1 && mi <= 100) o.mi = mi; if (o.mi && /^\d{1,2}:\d\d(–\d{1,2}:\d\d)?\/mi$/.test(e.pace || '')) o.pace = e.pace; }
     else { o.sets = clamp(e.sets, 1, 8, 3); if (e.secs) o.secs = clamp(e.secs, 5, 300, 20); else o.reps = clamp(e.reps, 1, 50, 10); }
     if (e.side && !o.mins) o.side = true;
     if (e.note) o.note = String(e.note).slice(0, 160);
@@ -158,9 +159,14 @@ export function cleanDay(day, inner) {
     return o;
   });
   const rest = !!day?.rest || (!ex.length && !!day?.rest);
-  return { title: String(day?.title || (rest ? REST.title : 'Workout')).slice(0, 60), rest, ex, ...(day?.short ? { short: true } : {}), ...(day?.own ? { own: true } : {}) };
+  return { title: String(day?.title || (rest ? REST.title : 'Workout')).slice(0, 60), rest, ex, ...(day?.short ? { short: true } : {}), ...(day?.own ? { own: true } : {}), ...(day?.race ? { race: true } : {}), ...(cleanFuel(day?.fuel) ? { fuel: cleanFuel(day.fuel) } : {}) };
 }
+function cleanFuel(f) { if (!f || !(f.calories >= CAL_FLOOR)) return null; const o = {}; for (const [k, hi] of [['calories', 6000], ['protein', 400], ['carbs', 1000], ['fat', 300]]) o[k] = Math.min(hi, Math.max(0, Math.round(Number(f[k]) || 0))); return o; }
 export function cleanPlan(p) {
+  if (p?.long && Array.isArray(p.weeks) && p.weeks.length && DATE.test(p.startedOn)) { // a plan they brought: any length, tied to real dates
+    const weeks = p.weeks.slice(0, 60).map((w) => Object.fromEntries(DAYS.map((d) => [d, w?.[d] ? cleanDay(w[d]) : { ...REST, ex: [] }]))); const base = cleanFuel(p.base);
+    return { label: String(p.label || 'Your plan').slice(0, 60), why: String(p.why || '').slice(0, 600), days: weeks[0], startedOn: weekStart(p.startedOn), weeks, long: true, meta: weeks.map((_, i) => ({ name: String(p.meta?.[i]?.name || 'Your plan').slice(0, 40), written: !!p.meta?.[i]?.written })), ...(DATE.test(p.race?.date) ? { race: { name: String(p.race.name || 'Race').slice(0, 60), date: p.race.date, mi: Math.min(200, Math.max(0, Number(p.race.mi) || 0)) } } : {}), ...(base ? { base } : {}), week: 1 };
+  }
   const days = {};
   DAYS.forEach((d) => { days[d] = p?.days?.[d] ? cleanDay(p.days[d]) : { ...REST, ex: [] }; });
   return { label: String(p?.label || 'My week').slice(0, 60), why: String(p?.why || '').slice(0, 600), days, startedOn: /^\d{4}-\d\d-\d\d$/.test(p?.startedOn) ? p.startedOn : null, ...(Array.isArray(p?.weeks) && p.weeks.length === 4 ? { weeks: p.weeks.map((w) => Object.fromEntries(DAYS.map((d) => [d, w?.[d] ? cleanDay(w[d]) : { ...REST, ex: [] }]))) } : {}), week: clamp(p?.week, 1, 999, 1) };

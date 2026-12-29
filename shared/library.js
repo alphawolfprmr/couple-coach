@@ -101,7 +101,7 @@ export const estMiles = (ex) => Math.max(1, Math.round(ex.mi * (BY_ID[ex.lib]?.g
 export const canGoFar = (ex) => !!ex.mins && (BY_ID[ex.lib]?.g === 'run' || ['easy_walk', 'brisk_walk', 'treadmill_walk', 'bike'].includes(ex.lib) || /\b(run|walk|jog|hike|ride|bike|swim|ruck)/i.test(ex.name || ''));
 
 export function detail(ex) {
-  if (ex.mi) return `${ex.mi} ${ex.mi === 1 ? 'mile' : 'miles'}`;
+  if (ex.mi) return `${ex.mi} ${ex.mi === 1 ? 'mile' : 'miles'}${ex.pace ? ` at ${ex.pace}` : ''}`;
   if (ex.mins) return `${ex.mins} min`;
   const each = ex.side ? ' each side' : '';
   if (ex.secs) return `${ex.sets} × ${ex.secs} sec${each}`;

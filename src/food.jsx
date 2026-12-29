@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Camera, Plus, Star, Trash2, X } from 'lucide-react';
 import { Btn, Card, Chip, Sheet, shrink, cx } from './ui.jsx';
-import { api, coachOn, save, set, toast, today, useStore } from './store.js';
+import { api, coachOn, save, set, targetsFor, toast, today, useStore } from './store.js';
 import { Coachy } from './clay.jsx';
 import { burst, buzz, useCount } from './joy.js';
 import { uid } from '../shared/library.js';
@@ -15,7 +15,7 @@ const ints = (v) => Object.fromEntries(N.map(([k]) => [k, parseInt(v[k], 10) || 
 
 // What logging feels like: thanks first, then her numbers filling up. It never comments on eating too much or too little.
 function Payoff({ fed, me, more, close }) {
-  const { items, was, now, first } = fed; const t = me.targets; const [go, setGo] = useState(false); const ref = useRef(); const p = items.reduce((n, x) => n + (x.p || 0), 0); const cal = useCount(now.cal, { from: was.cal }); const hit = t && was.p < t.protein && now.p >= t.protein;
+  const { items, was, now, first } = fed; const t = targetsFor(useStore().data, today()); const [go, setGo] = useState(false); const ref = useRef(); const p = items.reduce((n, x) => n + (x.p || 0), 0); const cal = useCount(now.cal, { from: was.cal }); const hit = t && was.p < t.protein && now.p >= t.protein;
   useEffect(() => { buzz(30); const a = setTimeout(() => setGo(true), 60), b = setTimeout(() => burst(ref.current, hit ? { n: 34, far: 160, big: true } : { n: 18, far: 100 }), 250); return () => { clearTimeout(a); clearTimeout(b); }; }, []);
   const say = hit ? ['Protein goal reached!', 'That’s what your muscles rebuild with. Great job.'] : p >= 20 ? ['Yum. Good protein in that.', `${Math.round(p)} grams toward getting stronger.`] : first ? ['First one in.', 'That’s the hardest part of logging, done.'] : ['Got it. Thanks for telling me.', 'Close enough is always good enough.'];
   return <Sheet title="Added to today" onClose={close} foot={<div className="flex gap-2.5"><Btn className="flex-1" onClick={more}>Add something else</Btn><Btn kind="main" className="flex-1" onClick={close}>Done</Btn></div>}><div className="space-y-5 pb-2 text-center"><div ref={ref} className="popin mx-auto w-fit"><Coachy mood={hit ? 'cheer' : 'eat'} size={150} /></div><div><h3 className="font-head text-[26px] font-bold leading-tight">{say[0]}</h3><p className="mt-1 text-[16px] text-dusk-200">{say[1]}</p></div>

@@ -4,7 +4,8 @@ export function fakeReply(body, seen) {
   const props = Object.keys(schema.properties); const said = body.contents.at(-1).parts.map((p) => p.text || '').join(' ');
   const plan = { label: 'Built for you', why: 'Three short sessions that fit between school runs, and nothing that bothers your knee.', days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day, i) => ({ day, rest: i % 2 === 1, title: ['Strong start', '', 'Walk and talk', '', 'Full body', '', 'Extra day'][i], exercises: i % 2 ? [] : [{ exercise: 'march', minutes: 3 }, { exercise: 'glute_bridge', sets: 3, reps: 12, note: 'Slow on the way down' }, { exercise: 'back_squat', sets: 9, reps: 999 }, { exercise: 'reverse_lunge', sets: 2, reps: 8 }, { exercise: 'dead_bug', sets: 2, reps: 8 }] })) };
   let v;
-  if (props.includes('days')) v = plan;
+  if (props.includes('days') && props.includes('phases')) v = { race: null, days: [{ date: '2027-01-05', rest: false, title: 'Easy run', miles: 4, pace: '10:00-10:30/mi' }, { date: '2027-01-06', rest: false, title: 'Upper body', moves: ['Dumbbell press | 3x10', 'dumbbell_row | 3x12'] }, { date: '2027-01-07', rest: true, title: 'Rest' }], phases: null };
+  else if (props.includes('days')) v = plan;
   else if (props.includes('question')) v = { reply: 'Two kids and full days, so 20 minutes has to really count.', question: 'What has got in the way before?' };
   else if (props.includes('items')) v = { items: [{ name: 'Turkey sandwich', calories: 420, protein: 28, carbs: 45, fat: 14 }], note: 'I assumed a regular slice of cheese.' };
   else if (props.includes('note')) v = { note: 'Squats first today, then you’re nearly there.' };

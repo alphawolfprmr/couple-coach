@@ -1,5 +1,6 @@
 import * as S from './secrets.js';
 import { ask, keyWorks, systemFor, SCHEMAS, CoachError } from './gemini.js';
+import { readPlanText, targetsOn } from '../shared/race.js';
 import { MEDALS } from '../shared/medals.js';
 import { careNote, nothing } from '../shared/limits.js';
 import { DAYS, dayKey, cleanPlan, cleanDay, planFromModel, shapeTargets, suggestTargets, targetBlock, remaining, foodTotals, addDays, weekStart, iso } from '../shared/planner.js';
@@ -10,7 +11,7 @@ import { readMoves, screen } from '../shared/moves.js';
 import { readReadings, sumFood, sumSteps } from '../shared/healthysync.js';
 import { listen, readDays } from '../shared/listen.js';
 import { settleAim, aimText } from '../shared/goal.js';
-import { daysFor, weekIndex, withWeeks } from '../shared/block.js';
+import { daysFor, withWeeks } from '../shared/block.js';
 import { localNow, nudge } from '../shared/nudge.js';
 import { keys, okEndpoint, send } from './push.js';
 import { GEAR_LABEL, readGear } from '../shared/gear.js';
@@ -59,7 +60,7 @@ export function createHandler({ store, env = {}, json = respond }) {
     const [plan, food, logs, over] = await Promise.all([store.get('plan:' + p.id), store.get(`food:${p.id}:${today}`), store.list(`log:${p.id}:`, addDays(today, -30)), store.list(`over:${p.id}:`, weekStart(today))]);
     const strip = (d) => ({ title: fitName(d).title, rest: d.rest, ex: d.ex.map(({ note, was, ...e }) => e) });
     return {
-      name: p.name, sharing: true, targets: p.targets || null, food: foodTotals(food),
+      name: p.name, sharing: true, targets: targetsOn(p, plan, Object.fromEntries(over.map(({ k, v }) => [k, v])), today) || null, food: foodTotals(food),
       plan: plan && { days: Object.fromEntries(Object.entries(daysFor(plan, today)).map(([k, d]) => [k, strip(d)])) },
       over: Object.fromEntries(over.map(({ k, v }) => [k, strip(v)])),
       logs: Object.fromEntries(logs.map(({ k, v }) => [k, { title: v.title, done: v.done, total: v.total, finished: v.finished }])),
@@ -122,7 +123,7 @@ export function createHandler({ store, env = {}, json = respond }) {
     },
   };
   async function wipe(me) {
-    for (const p of ['plan', 'favs', 'routines', 'chat', 'mem', 'react', 'note', 'seen', 'push', 'nudged', 'garmin']) await store.del(`${p}:${me.id}`);
+    for (const p of ['plan', 'favs', 'routines', 'chat', 'mem', 'brief', 'react', 'note', 'seen', 'push', 'nudged', 'garmin']) await store.del(`${p}:${me.id}`);
     for (const p of ['log', 'food', 'over', 'weight', 'move', 'hc', 'raw']) for (const { k } of await store.list(`${p}:${me.id}:`)) await store.del(`${p}:${me.id}:${k}`);
     if (me.syncKey) await store.del('sync:' + me.syncKey);
   }
@@ -130,12 +131,12 @@ export function createHandler({ store, env = {}, json = respond }) {
   // ---- coach ----
   async function coachCtx(who, today, { withPartner } = {}) {
     const { me, dk } = who;
-    const [plan, logs, food, mem] = await Promise.all([store.get('plan:' + me.id), store.list(`log:${me.id}:`, addDays(today, -21)), store.get(`food:${me.id}:${today}`), secret('mem:' + me.id, dk, [])]);
+    const [plan, logs, food, mem] = await Promise.all([store.get('plan:' + me.id), store.list(`log:${me.id}:`, addDays(today, -21)), store.get(`food:${me.id}:${today}`), secret('mem:' + me.id, dk, [])]); const brief = await secret('brief:' + me.id, dk, null); const over = Object.fromEntries((await store.list(`over:${me.id}:`, weekStart(today))).map(({ k, v }) => [k, v]));
     const weights = targetBlock(me) || me.hideWeight ? [] : await store.list(`weight:${me.id}:`, addDays(today, -60));
     let partner = null;
-    if (withPartner && me.sharing) { const p = await partnerOf(me); if (p?.onboarded && p.sharing && p.targets) partner = { name: p.name, left: remaining(p.targets, await store.get(`food:${p.id}:${today}`)) }; }
+    if (withPartner && me.sharing) { const p = await partnerOf(me); if (p?.onboarded && p.sharing && p.targets) partner = { name: p.name, left: remaining(targetsOn(p, await store.get('plan:' + p.id), {}, today), await store.get(`food:${p.id}:${today}`)) }; }
     const [move, foods] = await Promise.all([store.list(`move:${me.id}:`, addDays(today, -7)), store.list(`food:${me.id}:`, addDays(today, -15))]);
-    return { routines: await store.get('routines:' + me.id), me, plan, logs, food, mem, today, partner, weights, move, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)])) };
+    return { brief, over, targets: targetsOn(me, plan, over, today), routines: await store.get('routines:' + me.id), me, plan, logs, food, mem, today, partner, weights, move, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)])) };
   }
   async function askCoach(kind, ctx, contents) {
     await limit('coach:' + ctx.me.id, 200, 1440);
@@ -169,6 +170,14 @@ export function createHandler({ store, env = {}, json = respond }) {
       if (!plan) throw new Oops(503, 'That week didn’t come through cleanly', { coach: 'garbled' });
       return { plan };
     },
+    async import(who, b) { // only for plans our own reader couldn't follow
+      const text = txt(b.text, 30000); if (text.length < 40) throw new Oops(400, 'Paste a bit more of the plan and I’ll read it.'); const today = b.today;
+      const r = await askCoach('import', { me: who.me, today }, says(`Today is ${today}. Here is the plan:\n\n${text}`));
+      const own = readPlanText(text, today); const ok = (d) => DATE.test(d) && d >= addDays(today, -60) && d <= addDays(today, 420); const range = (a, z, hi) => (a > 0 && a <= hi ? [Math.round(a), Math.round(z > 0 && z <= hi ? z : a)] : null);
+      const days = (r.days || []).slice(0, 420).filter((d) => ok(d.date)).map((d) => ({ date: d.date, week: txt(d.week, 40), title: txt(d.title, 60), mi: d.miles > 0 && d.miles <= 100 ? d.miles : 0, mins: d.minutes > 0 && d.minutes <= 600 ? Math.round(d.minutes) : 0, pace: txt(d.pace, 24), note: txt(d.note, 160), moves: (d.moves || []).slice(0, 14).map((x) => txt(x, 160)), rest: !!d.rest, ...(d.calories >= 1000 ? { fuel: { calories: num(d.calories, 6000), protein: num(d.protein, 400), carbs: num(d.carbs, 1000), fat: num(d.fat, 300) } } : {}) }));
+      const phases = own.phases.length ? own.phases : (r.phases || []).slice(0, 12).filter((p) => ok(p.from) && ok(p.to) && p.to >= p.from && range(p.miles_from, p.miles_to, 200)).map((p) => ({ name: txt(p.name, 40), from: p.from, to: p.to, miles: range(p.miles_from, p.miles_to, 200), long: range(p.long_from, p.long_to, 40), down: p.miles_to < p.miles_from }));
+      return { days, phases, race: own.race || (ok(r.race?.date) && r.race.date > today ? { name: txt(r.race.name, 60) || 'Race', date: r.race.date, mi: Math.min(200, Number(r.race.miles) || 0) } : null), rate: own.rate, easeWeeks: own.easeWeeks, avg: own.avg };
+    },
     async targets(who, b, today) {
       const block = targetBlock(who.me); if (block) return { blocked: block };
       const cur = shapeTargets(b.current || suggestTargets(who.me));
@@ -195,7 +204,7 @@ export function createHandler({ store, env = {}, json = respond }) {
       const r = await askCoach('chat', ctx, [...past, ...says(text || 'What do you think of this?', b.image)]);
       const msg = { id: uid(), role: 'coach', text: txt(r.reply, 4000), at: Date.now() };
       const say = (r.replies || []).map((x) => txt(x, 60)).filter(Boolean).slice(0, 3); if (say.length) msg.replies = say;
-      if (r.plan) msg.plan = planFromModel(r.plan, me) || undefined;
+      if (r.plan && (!ctx.plan?.long || /\b(new|different|replace|scrap|start over|from scratch|rebuild|instead of)\b[^.?!]{0,40}\b(plan|program|schedule|block)\b|\bstart over\b/i.test(text))) msg.plan = planFromModel(r.plan, me) || undefined; // a plan they brought isn't swapped out by a passing remark
       if (r.targets && !targetBlock(me)) msg.targets = shapeTargets(r.targets);
       if (r.meal && !targetBlock(me)) msg.meal = { ...meal(r.meal), ingredients: (r.meal.ingredients || []).slice(0, 20).map((x) => txt(x, 100)), steps: (r.meal.steps || []).slice(0, 12).map((x) => txt(x, 300)) };
       const act = r.actions || {}; const do_ = {};
@@ -357,10 +366,11 @@ export function createHandler({ store, env = {}, json = respond }) {
         return json({ ok: true }, 200, { 'set-cookie': 'coach=; Path=/; HttpOnly; Max-Age=0' });
       }
       if (path === 'coach/status') return json({ coach: await coachStatus(true) });
-      if (path === 'coach/history' && M === 'GET') return json({ chat: await secret('chat:' + me.id, dk, []), mem: await secret('mem:' + me.id, dk, []) });
+      if (path === 'coach/history' && M === 'GET') return json({ chat: await secret('chat:' + me.id, dk, []), mem: await secret('mem:' + me.id, dk, []), brief: await secret('brief:' + me.id, dk, null) });
       if (path === 'coach/history' && M === 'DELETE') { await store.del('chat:' + me.id); return json({ ok: true }); }
+      if (path === 'coach/brief' && M === 'PUT') { const x = txt(body.text, 14000); if (x) await keep('brief:' + me.id, dk, { text: x, date: today }); else await store.del('brief:' + me.id); return json({ ok: true }); }
       if (path === 'coach/mem' && M === 'PUT') { await keep('mem:' + me.id, dk, (body.mem || []).slice(0, 40).map((m) => ({ id: txt(m.id, 12), text: txt(m.text, 200) }))); return json({ ok: true }); }
-      const c = /^coach\/(\w+)$/.exec(path); if (c && M === 'POST' && Object.hasOwn(coach, c[1])) return json(await coach[c[1]](who, body, today));
+      const c = /^coach\/(\w+)$/.exec(path); if (c && M === 'POST' && Object.hasOwn(coach, c[1])) return json(await coach[c[1]](who, c[1] === 'import' ? { ...body, today } : body, today));
       throw new Oops(404, 'Nothing here');
     } catch (e) {
       if (e instanceof Oops) return json({ error: e.message, ...e.extra }, e.status);

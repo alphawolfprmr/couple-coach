@@ -6,22 +6,23 @@ import { dayFor, get, logFor, save, set, toast, today, useStore } from './store.
 import { detail } from '../shared/library.js';
 import { DAY_FULL, addDays, dayKey, fromIso, weekStart } from '../shared/planner.js';
 import { keyOf, minutesOf, setsText, volume } from '../shared/weights.js';
-import { dayOf, isLift, partOf, sameKind, say } from '../shared/did.js';
+import { dayOf, isBlock, isLift, partOf, sameKind, say } from '../shared/did.js';
 
 const when = (d) => (d === today() ? 'today' : d === addDays(today(), -1) ? 'yesterday' : DAY_FULL[dayKey(d)]);
 export function setDid(date, parts, title) { // the day becomes what was really done. Returns a way back
   const { data } = get(); const over = data.over[date] || null, was = data.logs[date] || null, d0 = dayFor(data, date); const { day, log } = dayOf(parts, title); const keep = logFor(data, date, day); const ids = [...new Set([...(was?.counted || []), ...log.counted])];
   save.over(date, day); save.log(date, { ...keep, ...log, title: day.title, counted: ids }); return () => { save.over(date, over); save.log(date, was || { ...logFor({ logs: {} }, date, d0) }); };
 }
-const keptParts = (day, log) => { const ex = day.ex.filter((e) => log.done.includes(e.id)); return ex.length ? [{ name: ex.length === day.ex.length ? day.title : ex.every((e) => e.sets) ? 'Strength' : ex.length === 1 ? ex[0].name : 'Part of the plan', mins: minutesOf(log), ex }] : []; };
+const keptParts = (day, log) => { const ex = day.ex.filter((e) => log.done.includes(e.id)); return ex.length ? [{ name: ex.length === day.ex.length ? day.title : ex.every((e) => e.sets || isBlock(e)) ? 'Strength' : ex.length === 1 ? ex[0].name : 'Part of the plan', mins: minutesOf(log), ex }] : []; };
 export function countIt(w, date = today()) { // straight in when it's obvious, otherwise ask
   const { data } = get(); const day = dayFor(data, date), log = logFor(data, date, day); const named = isLift(w) && (data.routines || []).length > 0;
   const hit = !isLift(w) && !day.rest && !day.own && day.ex.find((e) => !log.done.includes(e.id) && sameKind(w, e)); if (hit) { asPlanned(w, date); return; }
+  if (isLift(w) && !day.rest && !day.own && !day.ex.some((e) => e.sets) && day.ex.some((e) => isBlock(e) && !log.done.includes(e.id))) { asPlanned(w, date); return; } // the plan already has a strength block waiting
   if ((day.rest || day.own) && !named) { onTop(w, date); return; } set({ sheet: { kind: 'count', date, id: w.id } });
 }
 function asPlanned(w, date) { // tick only the moves this workout covers, never the whole day
-  const { data } = get(); const day = dayFor(data, date), log = logFor(data, date, day), over = data.over[date] || null, was = data.logs[date] || null; const lift = isLift(w); const hits = lift ? day.ex.filter((e) => e.sets) : [day.ex.find((e) => !log.done.includes(e.id) && sameKind(w, e)) || day.ex.find((e) => e.mins && !log.done.includes(e.id))].filter(Boolean); const ids = hits.map((e) => e.id);
-  const next = lift ? day : { ...day, ex: day.ex.map((e) => (e.id === ids[0] ? { ...(sameKind(w, e) ? e : { ...partOf(w).ex[0], id: e.id }), mins: w.mins, mi: w.mi || undefined } : e)) }; if (!lift) save.over(date, next); const done = [...new Set([...log.done, ...ids])]; const all = next.ex.every((e) => done.includes(e.id));
+  const { data } = get(); const day = dayFor(data, date), log = logFor(data, date, day), over = data.over[date] || null, was = data.logs[date] || null; const lift = isLift(w); const hits = lift ? day.ex.filter((e) => e.sets || isBlock(e)) : [day.ex.find((e) => !log.done.includes(e.id) && sameKind(w, e)) || day.ex.find((e) => e.mins && !log.done.includes(e.id))].filter(Boolean); const ids = hits.map((e) => e.id);
+  const next = lift ? day : { ...day, ex: day.ex.map((e) => (e.id === ids[0] ? { ...(sameKind(w, e) ? e : { ...partOf(w).ex[0], id: e.id }), mins: w.mins, mi: w.mi || undefined, pace: undefined } : e)) }; if (!lift) save.over(date, next); const done = [...new Set([...log.done, ...ids])]; const all = next.ex.every((e) => done.includes(e.id));
   save.log(date, { ...log, title: next.title, total: next.ex.length, done, finished: all, est: minutesOf(log) + w.mins, mins: log.mins ? log.mins + w.mins : 0, counted: [...(log.counted || []), w.id] }); toast(`Counted your ${w.name.toLowerCase()}`, () => { save.over(date, over); save.log(date, was || logFor({ logs: {} }, date, day)); });
 }
 function onTop(w, date, routine) { const { data } = get(); const day = dayFor(data, date), log = logFor(data, date, day); if (day.rest || day.own) { toast(`Counted your ${(routine?.name || w.name).toLowerCase()}`, setDid(date, [...(day.rest ? [] : keptParts(day, log)), partOf(w, routine)])); return; }
@@ -30,7 +31,7 @@ const Which = ({ w, r, onPick }) => { const list = useStore((s) => s.data.routin
 
 export function CountSheet({ date, id, close }) {
   const { data } = useStore(); const w = (data.move?.[date]?.workouts || []).find((x) => x.id === id); const [r, setR] = useState(null); const day = dayFor(data, date), log = logFor(data, date, day); if (!w) return null;
-  const free = day.rest || day.own; const planned = !free && !r && !log.finished && (isLift(w) ? day.ex.some((e) => e.sets) : day.ex.some((e) => e.mins && !log.done.includes(e.id) && /walk|run/.test(e.lib || ''))); const go = (f) => { close(); f(); };
+  const free = day.rest || day.own; const planned = !free && !r && !log.finished && (isLift(w) ? day.ex.some((e) => e.sets || isBlock(e)) : day.ex.some((e) => e.mins && !log.done.includes(e.id) && /walk|run/.test(e.lib || ''))); const go = (f) => { close(); f(); };
   return <Sheet title={`Your ${say(w)}`} onClose={close}><div className="space-y-5 pt-1">
     {isLift(w) && (data.routines || []).length > 0 && <div><p className="mb-2.5 text-[16px] font-semibold">What was it?</p><Which w={w} r={r} onPick={setR} /></div>}
     {free ? <Btn kind="main" className="w-full" onClick={() => go(() => onTop(w, date, r))}>Count it</Btn> : <div className="space-y-2.5"><p className="text-[16px] leading-relaxed text-dusk-200">The plan {date === today() ? 'today' : `for ${when(date)}`} is <strong className="text-white">{day.title}</strong>.</p>

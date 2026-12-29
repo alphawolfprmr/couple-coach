@@ -112,3 +112,7 @@ This is a coaching aid, not medical advice. It never suggests under 1,400 calori
 ## When the day doesn't match the plan
 
 **Count it** on a watch workout only ticks the moves it covers, or asks whether it was instead of the plan or as well as it. A finished day opens a recap of what was done, and **That's not what I did** rebuilds that day from what the watch recorded. Telling Coach what you really did works too. A plan Coach suggests changes nothing until you accept it.
+
+## Bringing in a plan
+
+**Workouts, Bring in a plan** takes pasted text, an Excel file (.xlsx), CSV or plain text. Dated rows are read by fixed rules in `shared/race.js`, on the phone, so dates, distances and food numbers are copied, not guessed. If the text has no clear dates, Coach (Gemini) reads it and the review screen says so. Weeks given only as a mileage range are filled in by fixed rules: repeat the last full written week, stay inside the range, ease back every fourth week, taper into the race. Nothing changes until it's accepted. Bringing in more weeks later replaces only those dates. Any background notes are encrypted like the chat and never shared with a partner.
