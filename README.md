@@ -132,6 +132,10 @@ Food has its own tab: calories and macros left, a diary by meal, one-tap repeats
 - **After each workout** Coach writes a short note about it (`coach/after`). If Gemini can't, fixed rules write one. The first time, it also explains soreness.
 - Coach is told what the app can really do, how to talk to a beginner, to be honest about how sure it is, and never to invent studies. Calorie numbers under the floor are caught and corrected.
 
+### Practice chat
+
+Settings, Help and account, **Practice chat** (only for the person who set the app up) talks to the real Coach as a made-up beginner. `coach/practice` builds that person from scratch and stores nothing, so a real chat, memory or plan is never read or changed.
+
 ### Themes
 
 Settings, Theme: light, dark or match the phone, in five colors. It's saved per person. Quiet colors are one set of lightness steps in `src/app.css`, tinted by `--hue` and `--tint`, so a new color is one line there plus one in `src/theme.jsx` and the list in `server/handler.js`. `public/theme.js` puts the theme on before the first paint. Use `bg-paper` for pale surfaces and `text-dusk-950` on solid color; both stay put in every theme.

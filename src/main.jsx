@@ -6,6 +6,7 @@ import { Btn, CoachMark, Dots, Sheet, cx, BackTo, useBack } from './ui.jsx';
 import { DEMO, api, boot, flush, local, pending, refresh, set, toast, today, useStore } from './store.js';
 import Onboarding from './onboarding.jsx'; import Today from './today.jsx'; import Week, { AddSheet, DaySheet } from './week.jsx'; import Coach, { CheckIn, loadPlan } from './coach.jsx'; import Player from './player.jsx'; import Food from './food.jsx'; import Progress, { Weigh } from './progress.jsx'; import { ExSheet } from './exercise.jsx'; import { Steps } from './movement.jsx'; import { Hurt } from './hurt.jsx'; import { Icon } from './clay.jsx'; import { MedalShow, checkMedals } from './medals.jsx'; import { keepSafe } from './protect.js'; import { GamePlan } from './prompts.jsx'; import { SoundSheet } from './soundsheet.jsx';
 import { Hello } from './hello.jsx'; import { Sources } from './why.jsx'; import { Weeks } from './month.jsx'; import { buildWeeks } from '../shared/block.js';
+import { PracticeSheet } from './practice.jsx';
 import { ThemeSheet, wear } from './theme.jsx';
 import { MealSheet } from './meals.jsx';
 import { MoveSheet } from './mfp.jsx';
@@ -33,7 +34,7 @@ const HUBS = ['help', 'apps', 'gameplan', 'sync', 'routine', 'food']; // menus t
 function Sheets() {
   const sh = useStore((s) => s.sheet); const past = useRef({ now: null, up: [] }); const h = past.current;
   if (sh !== h.now) { if (!sh) h.up = []; else if (h.up.at(-1) === sh) h.up = h.up.slice(0, -1); else h.up = h.now && HUBS.includes(h.now.kind) && h.now.kind !== sh.kind ? [...h.up, h.now] : []; h.now = sh; }
-  const up = h.up.at(-1); if (!sh) return null; const close = () => set({ sheet: null }); const M = { food: Food, entry: EntrySheet, meal: MealSheet, move: MoveSheet, foodkey: KeySheet, ex: ExSheet, weigh: Weigh, steps: Steps, hurt: Hurt, hello: Hello, sound: SoundSheet, gameplan: GamePlan, sources: Sources, watch: WatchSheet, garmin: GarminSheet, routine: RoutineSheet, recap: RecapSheet, count: CountSheet, bring: BringSheet, fix: FixSheet, paidsync: PaidSheet, checkin: CheckIn, add: AddSheet, day: DaySheet, about: About, privacy: Privacy, theme: ThemeSheet, apps: Apps, help: Help, targets: Targets, memory: Memory, invite: Invite, install: Install, device: Device, sync: MfpSheet, rebuild: Rebuild }[sh.kind];
+  const up = h.up.at(-1); if (!sh) return null; const close = () => set({ sheet: null }); const M = { food: Food, entry: EntrySheet, meal: MealSheet, move: MoveSheet, foodkey: KeySheet, ex: ExSheet, weigh: Weigh, steps: Steps, hurt: Hurt, hello: Hello, sound: SoundSheet, gameplan: GamePlan, sources: Sources, watch: WatchSheet, garmin: GarminSheet, routine: RoutineSheet, recap: RecapSheet, count: CountSheet, bring: BringSheet, fix: FixSheet, paidsync: PaidSheet, checkin: CheckIn, add: AddSheet, day: DaySheet, about: About, privacy: Privacy, theme: ThemeSheet, practice: PracticeSheet, apps: Apps, help: Help, targets: Targets, memory: Memory, invite: Invite, install: Install, device: Device, sync: MfpSheet, rebuild: Rebuild }[sh.kind];
   if (sh.kind === 'install' && sh.first && (installed() || DEMO)) return null;
   return <BackTo.Provider value={up ? () => set({ sheet: up }) : null}>{M ? <M key={sh.kind} {...sh} close={close} /> : <Confirm kind={sh.kind} close={close} />}</BackTo.Provider>;
 }

@@ -36,7 +36,7 @@ function builtIn(text, s) { // what the coach can do with no Gemini at all
 const isoOf = (at) => new Intl.DateTimeFormat('en-CA').format(new Date(at));
 const AGREE = /^((oh |ok(ay)? |yes |yep |yeah )?(yes|yep|yeah|ok(ay)?|sure|perfect|love it|load it|accept( it)?|do it|let.?s do it|(that |this |it )?(looks|sounds) (great|good|perfect)|use (it|this|that)))( to me| please| thanks| thank you)?$/i; // only a plain yes loads a suggested plan. "Yes, but..." goes to Coach
 const Tel = ({ href, children, main }) => <a href={href} className={`flex min-h-14 items-center justify-center rounded-2xl px-4 text-center text-[17px] font-semibold ${main ? 'bg-dusk-950 text-paper' : 'border border-dusk-950/30'}`}>{children}</a>;
-function Help({ kind }) { // real numbers, always the same, whatever the AI said
+export function Help({ kind }) { // real numbers, always the same, whatever the AI said
   return <section className="mt-3 space-y-3 rounded-3xl bg-strength p-4 text-dusk-950"><p className="text-[16px] font-semibold leading-snug">{kind === 'crisis' ? 'You can talk to someone right now, day or night, for free.' : 'Chest pain, fainting or trouble breathing that’s happening now is an emergency.'}</p>{kind === 'crisis' ? <div className="grid grid-cols-2 gap-2"><Tel main href="tel:988">Call 988</Tel><Tel main href="sms:988">Text 988</Tel></div> : <Tel main href="tel:911">Call 911</Tel>}<p className="text-[15px] leading-snug">{kind === 'crisis' ? 'That’s the Suicide and Crisis Lifeline in the US. If you’re in immediate danger, call 911.' : 'If it already passed, skip exercise and call your doctor before you train again.'}</p></section>;
 }
 function Extras({ m, data }) {
