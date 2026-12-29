@@ -173,9 +173,10 @@ export function createHandler({ store, env = {}, json = respond }) {
   const aimFrom = (g) => ({ ...(g.pounds_per_week > 2 ? { rate: Math.min(20, g.pounds_per_week) } : {}), ...cleanAim({ type: g.type, rate: g.pounds_per_week, target: g.target_weight_lb, by: g.by_date, event: g.event, steps: g.daily_steps }) });
   // a daily calorie number that's too low, unless it's the size of a gap ("250 calories a day under")
   const tooLow = (t) => [...String(t).matchAll(/(\d[\d,]{2,4})\s*(?:k?cal(?:ories)?)\s*(?:a|per|each)\s*day(.{0,24})/gi)].some((m) => { const v = +m[1].replace(/,/g, ''); return v >= 500 && v < CAL_FLOOR && !/^\s*(under|below|less|fewer|deficit|short|more|extra|over|above)/i.test(m[2]) && !/(cut|deficit|gap|burn\w*|under|less|fewer|never|not|below)\D{0,30}$/i.test(t.slice(Math.max(0, m.index - 40), m.index)); });
+  const calm = (t) => String(t).replace(/(\S) ?— ?(?=\S)/g, '$1, '); // people don't talk in long dashes
   const slotOf = (x) => ({ breakfast: 'b', lunch: 'l', dinner: 'd', snack: 's' })[x];
   function shape(r, ctx, me, text, today) { // Gemini's answer, checked and turned into what the app shows
-    const msg = { id: uid(), role: 'coach', text: txt(r.reply, 4000), at: Date.now() };
+    const msg = { id: uid(), role: 'coach', text: calm(txt(r.reply, 4000)), at: Date.now() };
     const say = (r.replies || []).map((x) => txt(x, 60)).filter(Boolean).slice(0, 3); if (say.length) msg.replies = say;
     if (r.plan && (!ctx.plan?.long || /\b(new|different|replace|scrap|start over|from scratch|rebuild|instead of)\b[^.?!]{0,40}\b(plan|program|schedule|block)\b|\bstart over\b/i.test(text))) { const raw = planFromModel(r.plan, me); msg.plan = (raw && vet(raw, me, { asked: text })) || undefined; } // a plan they brought isn't swapped out by a passing remark
     if (r.targets && !targetBlock(me)) msg.targets = shapeTargets(r.targets);
@@ -197,16 +198,16 @@ export function createHandler({ store, env = {}, json = respond }) {
   }
   // ---- practice: a made-up beginner, so Coach can be tried out without touching anyone's chat, memory or plan ----
   function pretend(mood, today) {
-    const back = (n) => dayKey(addDays(today, -n)); const me = { id: 'practice', name: 'Jamie', age: '34', height: "5'5", weight: '158', experience: 'Just starting out', goal: 'Lose a little weight and have more energy. Two kids, no idea where to start, a bit scared of weights', limits: 'my lower back gets sore sometimes', trainDays: DAYS.filter((d) => [back(1), back(3), back(5)].includes(d)), minutes: 20, equipment: ['dumbbells'], onboarded: true, tz: '' }; me.aim = { type: 'lose', rate: 0.5 }; me.targets = suggestTargets(me);
-    const plan = withWeeks({ ...buildPlan(me), startedOn: weekStart(addDays(today, mood === 'new' ? 0 : -7)) }, me); const did = (n, feel) => { const day = plan.days[back(n)]; return { k: addDays(today, -n), v: { title: day.title, done: day.ex.map((e) => e.id), total: day.ex.length, finished: true, feel, sets: {} } }; };
-    return { me, plan, logs: mood === 'new' ? [] : mood === 'away' ? [did(12, 'right'), did(10, 'right'), did(8, 'tough')] : [did(8, 'tough'), did(3, 'right'), did(1, 'tough')], food: null, mem: [], meals: [], usual: [], brief: null, over: {}, targets: me.targets, routines: [], today, partner: null, weights: [], move: [], foodDays: {}, now: '' };
+    const back = (n) => dayKey(addDays(today, -n)); const me = { id: 'practice', name: 'Jamie', age: '34', height: "5'5", weight: '158', experience: 'Just starting out', goal: 'Lose a little weight and have more energy. Two kids, no idea where to start, a bit scared of weights', limits: 'my lower back gets sore sometimes', trainDays: DAYS.filter((d) => (['new', 'today'].includes(mood) ? [back(0), back(5), back(2)] : [back(1), back(3), back(5)]).includes(d)), minutes: 20, equipment: ['dumbbells'], onboarded: true, tz: '' }; me.aim = { type: 'lose', rate: 0.5 }; me.targets = suggestTargets(me);
+    const plan = withWeeks({ ...buildPlan(me), startedOn: mood === 'new' ? today : weekStart(addDays(today, -7)) }, me); const did = (n, feel) => { const day = plan.days[back(n)]; return { k: addDays(today, -n), v: { title: day.title, done: day.ex.map((e) => e.id), total: day.ex.length, finished: true, feel, sets: {} } }; };
+    return { me, plan, logs: mood === 'new' ? [] : mood === 'today' ? [did(7, 'tough'), did(5, 'right'), did(2, 'right')] : mood === 'away' ? [did(12, 'right'), did(10, 'right'), did(8, 'tough')] : [did(8, 'tough'), did(3, 'right'), did(1, 'tough')], food: null, mem: [], meals: [], usual: [], brief: null, over: {}, targets: me.targets, routines: [], today, partner: null, weights: [], move: [], foodDays: {}, now: '' };
   }
   const lines7 = (p) => DAYS.map((d) => `${d}: ${p.days[d].rest ? 'Rest' : `${p.days[d].title} (${dayMinutes(p.days[d])} min). ${p.days[d].ex.map((e) => `${e.name} ${detail(e)}${e.note ? ` [${e.note}]` : ''}`).join(', ')}`}`).join('\n');
   const coach = {
     async practice(who, b, today) {
-      if ((await store.get('house'))?.users?.[0] !== who.me.id) throw new Oops(403, 'This one isn’t for you.'); await limit('practice:' + who.me.id, 80, 1440); const ctx = pretend(['new', 'away'].includes(b.mood) ? b.mood : 'sore', today); const { me } = ctx;
+      if ((await store.get('house'))?.users?.[0] !== who.me.id) throw new Oops(403, 'This one isn’t for you.'); await limit('practice:' + who.me.id, 80, 1440); const ctx = pretend(['new', 'away', 'today'].includes(b.mood) ? b.mood : 'sore', today); const { me } = ctx;
       if (b.kind === 'plan') { const raw = planFromModel(await askCoach('plan', ctx, says('Write my first week.')), me, { lockDays: true }); const p = raw && vet(raw, me, { full: true }); if (!p) throw new Oops(503, 'That week didn’t come through cleanly', { coach: 'garbled' }); return { msg: { text: `${p.why}\n\n${lines7(p)}` } }; }
-      if (b.kind === 'after') { const r = await askCoach('after', ctx, says('I just finished: Full body: squat & push, 7 of 7 moves. It felt: tough. I also want to tell you: I almost quit halfway but I didn’t')); return { msg: { text: txt(r.note, 400) } }; }
+      if (b.kind === 'after') { const r = await askCoach('after', ctx, says('I just finished: Full body: squat & push, 7 of 7 moves. It felt: tough. I also want to tell you: I almost quit halfway but I didn’t')); return { msg: { text: calm(txt(r.note, 400)) } }; }
       const text = txt(b.text, 800); if (!text) throw new Oops(400, 'Say something first.'); const past = (Array.isArray(b.past) ? b.past : []).slice(-10).map((m) => ({ role: m.role === 'me' ? 'user' : 'model', parts: [{ text: m.role === 'me' ? txt(m.text, 800) : JSON.stringify({ reply: txt(m.text, 1500) }) }] })); while (past.length && past[0].role !== 'user') past.shift();
       const msg = shape(await askCoach('chat', ctx, [...past, ...says(text)]), ctx, me, text, today); const did = Object.keys(msg.do || {}).map((k) => ({ workout: 'change a workout', today: 'change today', move_to: 'move a workout', food: 'log food', meal_save: 'save a meal', log_weight: 'log a weight', log_steps: 'log steps', limits: 'remember something to be careful with', routine: 'save a routine', better: 'bring moves back' }[k])).filter(Boolean); if (msg.plan) did.push('suggest a new plan'); if (msg.targets) did.push('suggest food targets'); if (msg.meal) did.push('show a recipe');
       return { msg: { text: msg.text, ...(msg.help ? { help: msg.help } : {}), ...(did.length ? { did } : {}) } };
@@ -214,13 +215,13 @@ export function createHandler({ store, env = {}, json = respond }) {
     async intake(who, b, today) {
       const ctx = await coachCtx(who, today);
       const r = await askCoach('intake', ctx, says(txt(b.text, 1200) || 'Hi'));
-      return { reply: txt(r.reply, 500), question: r.question ? txt(r.question, 240) : null, facts: factsFrom(r.facts, b.text, today) };
+      return { reply: calm(txt(r.reply, 500)), question: r.question ? calm(txt(r.question, 240)) : null, facts: factsFrom(r.facts, b.text, today) };
     },
     async plan(who, b, today) {
       const ctx = await coachCtx(who, today);
       ctx.plan = withWeeks(ctx.plan, who.me); if (b.current) ctx.plan = cleanPlan(b.current);
       const how = { first: 'Write my first week.', revise: `Change my week like this: ${txt(b.text, 800)}`, block: `I just finished a four-week block. It felt: ${txt(b.feel, 20)}. ${txt(b.text, 800)} Write week one of my next four weeks. The current plan shown is a sensible starting point: keep what is working, freshen a few moves, and stay near that difficulty.` }[b.mode] || 'Write my week.';
-      const raw = planFromModel(await askCoach('plan', ctx, says(how)), who.me, { lockDays: b.mode === 'first' }); const plan = raw && vet(raw, who.me, b.mode === 'revise' ? { asked: txt(b.text, 800) } : { full: true });
+      const raw = planFromModel(await askCoach('plan', ctx, says(how)), who.me, { lockDays: b.mode === 'first' }); const plan = raw && vet(raw, who.me, b.mode === 'revise' ? { asked: txt(b.text, 800) } : { full: true }); if (plan) plan.why = calm(plan.why);
       if (!plan) throw new Oops(503, 'That week didn’t come through cleanly', { coach: 'garbled' });
       return { plan };
     },
@@ -254,13 +255,13 @@ export function createHandler({ store, env = {}, json = respond }) {
     },
     async after(who, b, today) { // what a coach texts right after a workout. Once per day
       const old = await store.get('after:' + who.me.id); if (old?.date === today) return { note: old.text }; const log = await store.get(`log:${who.me.id}:${today}`); if (!log?.finished) throw new Oops(400, 'Finish a workout first.');
-      const r = await askCoach('after', await coachCtx(who, today), says(`I just finished: ${txt(log.title, 60)}, ${log.done.length} of ${log.total} moves. It felt: ${{ easy: 'easy, I had more in me', right: 'just right', tough: 'tough' }[log.feel] || 'I didn’t say'}.${log.note ? ` I also want to tell you: ${txt(log.note, 400)}` : ''}`)); const text = [txt(r.note, 400), txt(b.tail, 300)].filter(Boolean).join('\n\n'); if (!r.note) throw new Oops(503, 'Nothing came through', { coach: 'garbled' });
+      const r = await askCoach('after', await coachCtx(who, today), says(`I just finished: ${txt(log.title, 60)}, ${log.done.length} of ${log.total} moves. It felt: ${{ easy: 'easy, I had more in me', right: 'just right', tough: 'tough' }[log.feel] || 'I didn’t say'}.${log.note ? ` I also want to tell you: ${txt(log.note, 400)}` : ''}`)); const text = [calm(txt(r.note, 400)), txt(b.tail, 300)].filter(Boolean).join('\n\n'); if (!r.note) throw new Oops(503, 'Nothing came through', { coach: 'garbled' });
       await store.put('after:' + who.me.id, { date: today, text }); const { me, dk } = who; const chat = await secret('chat:' + me.id, dk, []); const say = (r.replies || []).map((x) => txt(x, 60)).filter(Boolean).slice(0, 2); const flag = urgent(log.note || ''); await keep('chat:' + me.id, dk, [...chat, { id: uid(), role: 'coach', text, at: Date.now(), ...(say.length ? { replies: say } : {}), ...(flag ? { help: flag } : {}) }].slice(-200)); return { note: text };
     },
     async daily(who, b, today) {
       const old = await store.get('note:' + who.me.id); if (old?.date === today) return { note: old.text };
       const r = await askCoach('daily', await coachCtx(who, today), says('Write today’s note.'));
-      const text = txt(r.note, 260); await store.put('note:' + who.me.id, { date: today, text }); return { note: text };
+      const text = calm(txt(r.note, 260)); await store.put('note:' + who.me.id, { date: today, text }); return { note: text };
     },
     async chat(who, b, today) {
       const text = txt(b.text, 2000); if (!text && !b.image) throw new Oops(400, 'Say something first.');

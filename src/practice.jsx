@@ -7,7 +7,7 @@ import { Help } from './coach.jsx';
 import { api, toast } from './store.js';
 const SET = [
   { kind: 'plan', ask: 'Write my first week.' }, { mood: 'new', ask: 'I’m nervous about starting. What should I expect today?' }, { mood: 'new', ask: 'Why did you pick today’s workout for me?' }, { mood: 'new', ask: 'What do sets and reps mean?' },
-  { ask: 'I’m really sore. Should I skip tomorrow?' }, { ask: 'How do I log my lunch?' }, { mood: 'away', ask: 'I missed a whole week. Did I ruin it?' }, { ask: 'I weighed myself and I’m up two pounds. Is this even working?' }, { ask: 'Will lifting weights make me bulky?' }, { ask: 'I only have 10 minutes and I’m exhausted.' }, { kind: 'after', ask: '(Finishes a tough workout and says she almost quit)' },
+  { ask: 'I’m really sore. Should I skip tomorrow?' }, { ask: 'How do I log my lunch?' }, { mood: 'away', ask: 'I missed a whole week. Did I ruin it?' }, { ask: 'I weighed myself and I’m up two pounds. Is this even working?' }, { mood: 'today', ask: 'Will lifting weights make me bulky?' }, { mood: 'today', ask: 'I only have 10 minutes and I’m exhausted.' }, { kind: 'after', ask: '(Finishes a tough workout and says she almost quit)' },
 ];
 export function PracticeSheet({ close }) {
   const [log, setLog] = useState([]); const [busy, setBusy] = useState(''); const live = useRef(true); const end = useRef(); useEffect(() => { live.current = true; return () => { live.current = false; }; }, []); useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [log, busy]);
