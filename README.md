@@ -120,3 +120,7 @@ This is a coaching aid, not medical advice. It never suggests under 1,400 calori
 ## Food
 
 Food has its own tab: calories and macros left, a diary by meal, one-tap repeats, the last two weeks of days, and a week view. If a brought-in plan has food numbers by day, the targets follow it. People who hide numbers get the diary without them, and people the app doesn't give numbers to (pregnancy, under 18, a history of disordered eating and similar) don't get a tracker at all. Coach sees the last week of eating, the usual foods and tomorrow's targets. A partner who is shared with sees only the day's totals, never what was eaten. Settings is the gear at the top of Today.
+
+### Food search and barcodes
+
+**Food, What did you eat?** searches the USDA's FoodData Central (branded and plain foods) with a free key added once in the app, under **Turn on the full food database**. The key is checked, stored on the server for the household, and never sent back to a phone. A `USDA_API_KEY` secret on the Worker works too. Without a key, and for barcodes the USDA doesn't have, it uses [Open Food Facts](https://world.openfoodfacts.org) (Open Database License), which allows only a few searches a minute. Phones talk only to this server, not to either database. Amounts can be servings, grams or ounces, and are kept with each entry so they can be changed later. Android's own barcode reader is used where there is one; other phones load a small one.

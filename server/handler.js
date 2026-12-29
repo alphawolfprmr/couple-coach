@@ -2,6 +2,8 @@ import * as S from './secrets.js';
 import { ask, keyWorks, systemFor, SCHEMAS, CoachError } from './gemini.js';
 import { readPlanText, targetsOn } from '../shared/race.js';
 import { MEDALS } from '../shared/medals.js';
+import { FoodDown, foodSource } from './foods.js';
+import { cleanFood } from '../shared/foods.js';
 import { careNote, nothing } from '../shared/limits.js';
 import { DAYS, dayKey, cleanPlan, cleanDay, planFromModel, shapeTargets, suggestTargets, targetBlock, remaining, foodTotals, addDays, weekStart, iso } from '../shared/planner.js';
 import { BY_ID, fitName, avoidGroups, uid } from '../shared/library.js';
@@ -20,6 +22,7 @@ const YEAR = 31536000;
 const respond = (v, status = 200, headers = {}) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });
 class Oops extends Error { constructor(status, msg, extra) { super(msg); this.status = status; this.extra = extra; } }
 const txt = (v, n) => String(v ?? '').trim().slice(0, n);
+const tenth = (v) => Math.min(2000, Math.max(0, Math.round((Number(v) || 0) * 10) / 10));
 const num = (v, hi) => Math.min(hi, Math.max(0, Math.round(Number(v) || 0)));
 
 export function createHandler({ store, env = {}, json = respond }) {
@@ -74,8 +77,9 @@ export function createHandler({ store, env = {}, json = respond }) {
     const food = foods.find((x) => x.k === today)?.v;
     if (seen?.opened !== today) await store.put('seen:' + me.id, { ...seen, opened: today }); const { syncKey, ...mine } = me;
     const obj = (l) => Object.fromEntries(l.map(({ k, v }) => [k, v]));
-    return { me: { ...mine, hasSync: !!syncKey || !!gar, hasPhone: !!syncKey }, garmin: gar ? { at: gar.at || null, err: gar.err || null } : null, plan: withWeeks(plan, me), logs: obj(logs), over: obj(over), food: { ...Object.fromEntries(foods.filter(({ k }) => k >= addDays(today, -14)).map(({ k, v }) => [k, v])), [today]: food || { entries: [], base: null } }, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)]).filter(([, t]) => t.cal || t.p)), move: obj(moves), seen: seen?.at || null, weights: Object.fromEntries(weights.map(({ k, v }) => [k, v.lb])), favs: favs || [], routines: routines || [], note: note?.date === today ? note.text : null, partner, reacts: reacts || [], coach: await coachStatus() };
+    return { me: { ...mine, hasSync: !!syncKey || !!gar, hasPhone: !!syncKey }, garmin: gar ? { at: gar.at || null, err: gar.err || null } : null, plan: withWeeks(plan, me), logs: obj(logs), over: obj(over), food: { ...Object.fromEntries(foods.filter(({ k }) => k >= addDays(today, -14)).map(({ k, v }) => [k, v])), [today]: food || { entries: [], base: null } }, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)]).filter(([, t]) => t.cal || t.p)), move: obj(moves), seen: seen?.at || null, weights: Object.fromEntries(weights.map(({ k, v }) => [k, v.lb])), favs: favs || [], routines: routines || [], note: note?.date === today ? note.text : null, partner, reacts: reacts || [], coach: await coachStatus(), foodKey: !!(await foodKey()) };
   }
+  const foodKey = async () => env.USDA_API_KEY || (await store.get('foodkey'))?.key || null; // one free key for the household, never sent back to a phone
   async function coachStatus(fresh) {
     if (!env.GEMINI_API_KEY) return 'nokey';
     const c = await store.get('coachstatus');
@@ -98,13 +102,13 @@ export function createHandler({ store, env = {}, json = respond }) {
       sets: Object.fromEntries(Object.entries(b.sets || {}).slice(0, 30).map(([k, w]) => [txt(k, 60), { name: txt(w.name, 60), sets: (w.sets || []).slice(0, 12).map((x) => ({ lb: Math.min(1500, Math.max(0, Number(x?.lb) || 0)), reps: num(x?.reps, 999), ok: !!x?.ok })) }])),
     }),
     food: async (me, d, b) => {
-      const it = (e) => ({ cal: num(e.cal, 20000), p: num(e.p, 2000), c: num(e.c, 2000), f: num(e.f, 2000) });
+      const it = (e) => ({ cal: num(e.cal, 20000), p: tenth(e.p), c: tenth(e.c), f: tenth(e.f) });
       const old = await store.get(`food:${me.id}:${d}`); const oldBase = old?.base; let base = b.base ? { ...it(b.base), src: txt(b.base.src, 40), at: num(b.base.at, 9e15) } : null;
       if (oldBase && oldBase.src !== 'Typed in' && oldBase.at > (base?.at || 0) && !b.clear) base = oldBase; // a phone sync that arrived meanwhile wins
-      await store.put(`food:${me.id}:${d}`, { base, entries: (b.entries || []).slice(0, 60).map((e) => ({ id: txt(e.id, 12), name: txt(e.name, 80), ...it(e), ...(['b', 'l', 'd', 's'].includes(e.m) ? { m: e.m } : {}) })) });
+      await store.put(`food:${me.id}:${d}`, { base, entries: (b.entries || []).slice(0, 60).map((e) => ({ id: txt(e.id, 12), name: txt(e.name, 80), ...it(e), ...(['b', 'l', 'd', 's'].includes(e.m) ? { m: e.m } : {}), ...(e.amt ? { amt: txt(e.amt, 60) } : {}), ...(cleanFood(e.food) ? { food: cleanFood(e.food) } : {}) })) });
     },
     weight: async (me, d, b) => { const lb = Math.round((Number(b?.lb) || 0) * 10) / 10; if (lb >= 50 && lb <= 900) await store.put(`weight:${me.id}:${d}`, { lb }); else await store.del(`weight:${me.id}:${d}`); },
-    favs: async (me, _, b) => store.put('favs:' + me.id, (Array.isArray(b) ? b : []).slice(0, 60).map((e) => ({ id: txt(e.id, 12), name: txt(e.name, 80), cal: num(e.cal, 20000), p: num(e.p, 2000), c: num(e.c, 2000), f: num(e.f, 2000) }))),
+    favs: async (me, _, b) => store.put('favs:' + me.id, (Array.isArray(b) ? b : []).slice(0, 60).map((e) => ({ id: txt(e.id, 12), name: txt(e.name, 80), cal: num(e.cal, 20000), p: tenth(e.p), c: tenth(e.c), f: tenth(e.f), ...(e.amt ? { amt: txt(e.amt, 60) } : {}), ...(cleanFood(e.food) ? { food: cleanFood(e.food) } : {}) }))),
     routines: async (me, _, b) => { await store.put('routines:' + me.id, (Array.isArray(b) ? b : []).slice(0, 40).map((r) => ({ id: txt(r?.id, 12) || uid(), name: txt(r?.name, 60) || 'My routine', ex: cleanDay({ ex: r?.ex }).ex })).filter((r) => r.ex.length)); },
     me: async (me, _, b) => {
       const t = { name: 40, platform: 10, age: 3, height: 6, weight: 5, experience: 60, goal: 1200, followUp: 800, limits: 500, guard: 500, lastCheckin: 10, gear: 300, dumbbells: 80, aimTweak: 10, tz: 60, syncVia: 10 };
@@ -348,6 +352,11 @@ export function createHandler({ store, env = {}, json = respond }) {
       if (path === 'link-code' && M === 'POST') { await limit('link:' + me.id, 10, 60); const c = S.code(6); await store.put('link:' + (await S.idOf(c)), { uid: me.id, exp: Date.now() + 9e5, key: await S.wrapKey(c, dk) }); return json({ code: c }); }
       if (path === 'recovery' && M === 'POST') { for (const { k, v } of await store.list('rec:')) if (v.uid === me.id) await store.del('rec:' + k); const c = S.code(20); await store.put('rec:' + (await S.idOf(c)), { uid: me.id, key: await S.wrapKey(c, dk) }); return json({ code: c.replace(/(.{5})(?=.)/g, '$1-') }); }
       if (path === 'sync-key' && M === 'POST') { if (me.syncKey) await store.del('sync:' + me.syncKey); const key = S.random(24); me.syncKey = await S.idOf(key); await store.put('sync:' + me.syncKey, { uid: me.id }); await store.put('user:' + me.id, me); return json({ key }); }
+      if ((path === 'foods/search' || path === 'foods/code') && M === 'POST') {
+        await limit('foods:' + me.id, 240, 60); const q = txt(path.endsWith('code') ? String(body.code || '').replace(/\D/g, '') : body.q, 80); if (q.length < 2) return json({ foods: [] }); const key = await foodKey();
+        try { const s = foodSource(env, key); if (path.endsWith('code')) return json({ food: q.length >= 8 && q.length <= 14 ? await s.code(q) : null }); return json({ foods: await s.search(q), key: !!key }); } catch (e) { if (!(e instanceof FoodDown)) throw e; throw new Oops(503, e.why === 'key' ? 'The food search key stopped working. Add it again from the Food page.' : e.why === 'busy' ? 'The food database is busy. Give it a minute, or let Coach estimate it.' : 'The food database isn’t answering right now. You can still let Coach estimate it.'); }
+      }
+      if (path === 'foods/key' && M === 'POST') { await limit('foodkey:' + me.id, 10, 60); const key = String(body.key || '').trim(); if (!/^[A-Za-z0-9_-]{20,80}$/.test(key)) throw new Oops(400, 'That doesn’t look like a whole key. Copy it again from the email.'); try { await foodSource(env, key).check(); } catch (e) { throw new Oops(e.why === 'key' ? 400 : 502, e.why === 'key' ? 'They didn’t accept that key. New keys can take a minute, so try once more.' : 'The food database isn’t answering. Your key is fine to try again in a few minutes.'); } await store.put('foodkey', { key }); return json({ ok: true }); }
       if (path === 'garmin' && M === 'POST') { // connect with the key they made on Garmin's site
         await limit('garmin:' + me.id, 8, 60); const key = String(body.key || '').trim().replace(/^ApiKey\s+/i, ''); if (key.length < 16 || key.length > 4000 || /\s/.test(key)) throw new Oops(400, 'That doesn’t look like a whole Garmin key. Copy it again and paste it in.');
         const was = await store.get('garmin:' + me.id); await store.put('garmin:' + me.id, { key }); const r = await garmin(me, 28);

@@ -196,6 +196,7 @@ export const calsOnly = (food) => { const b = food?.base; return !!b && b.src ==
 export function foodTotals(food) {
   const t = { cal: 0, p: 0, c: 0, f: 0 };
   for (const x of [food?.base, ...(food?.entries || [])]) if (x) for (const k in t) t[k] += Number(x[k]) || 0;
+  for (const k in t) t[k] = Math.round(t[k]); // foods keep tenths of a gram, totals don't need them
   return t;
 }
 export const remaining = (targets, food) => { const t = foodTotals(food); return targets && { calories: Math.max(0, targets.calories - t.cal), protein: Math.max(0, targets.protein - t.p), carbs: Math.max(0, targets.carbs - t.c), fat: Math.max(0, targets.fat - t.f) }; };
