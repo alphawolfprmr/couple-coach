@@ -1,5 +1,5 @@
 import { flags } from './limits.js';
-import { BY_ID, make, canDo, avoidGroups, LIBRARY, dayMinutes, uid } from './library.js';
+import { BY_ID, make, canDo, avoidGroups, LIBRARY, dayMinutes, uid, canGoFar, estMiles } from './library.js';
 
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export const DAY_FULL = { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday' };
@@ -179,7 +179,7 @@ export function planFromModel(m, me, { lockDays = false } = {}) {
     if (!DAYS.includes(d.day)) continue;
     const ex = (d.exercises || []).filter((e) => BY_ID[e.exercise] && canDo(e.exercise, me.equipment) && !avoid.has(e.exercise) && !avoid.has(BY_ID[e.exercise].g)).map((e) => {
       const x = BY_ID[e.exercise]; const o = make(x.id);
-      if (x.m === 'time') o.mins = clamp(e.minutes, 1, 150, o.mins);
+      if (x.m === 'time') { const mi = Math.round(Number(e.miles) * 10) / 10; if (mi >= 0.1 && mi <= 100 && canGoFar(o)) { o.mi = mi; const p = /(\d{1,2}:\d\d)(?:\s*(?:-|–|to)\s*(\d{1,2}:\d\d))?/.exec(e.pace || ''); if (p) o.pace = `${p[1]}${p[2] ? `–${p[2]}` : ''}/mi`; o.mins = estMiles(o); } else o.mins = clamp(e.minutes, 1, 150, o.mins); }
       else { o.sets = clamp(e.sets, 1, 5, o.sets); if (x.m === 'hold') o.secs = clamp(e.seconds, 10, 90, o.secs); else o.reps = clamp(e.reps, 3, x.lv === 3 && x.e.length ? 12 : 20, o.reps); }
       if (e.note) o.note = e.note;
       return o;

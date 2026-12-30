@@ -100,9 +100,13 @@ export function make(id, over = {}) {
 export const estMiles = (ex) => Math.max(1, Math.round(ex.mi * (BY_ID[ex.lib]?.g === 'run' ? (ex.lib === 'run_walk' ? 13 : 10) : /bike/.test(ex.lib) || /bike|ride|cycl/i.test(ex.name || '') ? 5 : /run|jog/i.test(ex.name || '') ? 10 : 18)));
 export const canGoFar = (ex) => !!ex.mins && (BY_ID[ex.lib]?.g === 'run' || ['easy_walk', 'brisk_walk', 'treadmill_walk', 'bike'].includes(ex.lib) || /\b(run|walk|jog|hike|ride|bike|swim|ruck)/i.test(ex.name || ''));
 
+// How this person likes to see their runs. Set on the phone only; with nothing chosen, a run shows the way it was written.
+let units = { runs: null, pace: 10 }; export const setUnits = (u) => { units = { ...units, ...u }; };
+export const farOf = (ex) => (units.runs === 'min' ? 0 : ex.mi || (units.runs === 'mi' && ex.mins && BY_ID[ex.lib]?.g === 'run' ? Math.max(0.5, Math.round((ex.mins / (ex.lib === 'run_walk' || ex.lib === 'treadmill_run' ? 13 : units.pace)) * 2) / 2) : 0));
+export const dayFar = (day) => (day?.rest ? 0 : Math.round((day?.ex || []).reduce((s, e) => s + farOf(e), 0) * 10) / 10);
 export function detail(ex) {
-  if (ex.mi) return `${ex.mi} ${ex.mi === 1 ? 'mile' : 'miles'}${ex.pace ? ` at ${ex.pace}` : ''}`;
-  if (ex.mins) return `${ex.mins} min`;
+  const far = farOf(ex); if (far) return `${ex.mi ? '' : 'about '}${far} ${far === 1 ? 'mile' : 'miles'}${ex.pace ? ` at ${ex.pace}` : ''}`;
+  if (ex.mins) return `${ex.mins} min${ex.mi && ex.pace ? ` at ${ex.pace}` : ''}`;
   const each = ex.side ? ' each side' : '';
   if (ex.secs) return `${ex.sets} × ${ex.secs} sec${each}`;
   return `${ex.sets} × ${ex.reps}${each}`;

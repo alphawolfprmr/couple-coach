@@ -103,7 +103,7 @@ export default function Onboarding() {
 
   const at = STEPS.indexOf(step); const flip = (k, v) => setS((p) => ({ ...p, d: { ...p.d, [k]: p.d[k].includes(v) ? p.d[k].filter((x) => x !== v) : [...p.d[k], v].sort((a, b) => DAYS.indexOf(a) - DAYS.indexOf(b)) } }));
   return (
-    <div className="mx-auto flex h-dvh max-w-[480px] flex-col bg-ink pt-[env(safe-area-inset-top)]">
+    <div className="mx-auto flex h-dvh max-w-[480px] flex-col sm:max-w-[600px] bg-ink pt-[env(safe-area-inset-top)]">
       <header className="flex items-center gap-2 px-3 py-3">
         <button type="button" onClick={back} disabled={!s.past.length || !!busy} aria-label="Back to the last question" className="grid size-11 place-items-center rounded-full text-dusk-400 active:bg-soft disabled:opacity-0"><ChevronLeft size={24} /></button>
         <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-dusk-800" role="progressbar" aria-label="Setup progress" aria-valuenow={at + 1} aria-valuemax={STEPS.length}><div className="h-full rounded-full bg-glow-400 transition-[width] duration-500" style={{ width: `${((at + 1) / STEPS.length) * 100}%` }} /></div><span className="w-11" />

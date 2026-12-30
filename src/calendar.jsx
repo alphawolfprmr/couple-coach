@@ -1,0 +1,46 @@
+// The month at a glance: what's planned each day and what to eat for it. Tap a day for the details.
+import React, { useState } from 'react';
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Card, FIELD, Sheet, cx } from './ui.jsx';
+import { dayFor, isDone, set, targetsFor, today, useStore } from './store.js';
+import { dayFar, dayMinutes, kindOf, said } from '../shared/library.js';
+import { isOver, weekIndex } from '../shared/block.js';
+import { minutesOf } from '../shared/weights.js';
+import { DAYS, DAY_FULL, addDays, dayKey, fromIso, targetBlock, weekStart } from '../shared/planner.js';
+
+const n0 = (v) => Math.round(v).toLocaleString(); const KEYS = [['protein', 'Protein'], ['carbs', 'Carbs'], ['fat', 'Fat']];
+const first = (d) => `${d.slice(0, 8)}01`; const step = (d, n) => { const [y, m] = d.split('-').map(Number); const k = y * 12 + m - 1 + n; return `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}-01`; };
+// Everything known about one date. Days the plan doesn't reach stay empty instead of guessing.
+export function about(data, date) {
+  const log = data.logs?.[date], t = today(); const known = !!data.over?.[date] || (!!data.plan && weekIndex(data.plan, date) >= 0 && !isOver(data.plan, date)); const day = known ? dayFor(data, date) : null; const done = date <= t && !!(log?.finished || (day && !day.rest && isDone(log, day)));
+  const ate = date <= t ? data.foodDays?.[date] : null; return { date, day, done, log, ate: ate?.cal ? ate : null, t: known || date === t ? targetsFor(data, date) : null };
+}
+const amount = (x) => { const mi = dayFar(x.day); return mi ? `${mi} mi` : `${dayMinutes(x.day)} min`; };
+function Day({ data, date, food, hide }) {
+  const x = about(data, date), t = today(); const { day, done, log } = x; const inWeek = weekStart(date) === weekStart(t); const mon = weekStart(date); const week = DAYS.map((_, i) => about(data, addDays(mon, i)).t).filter(Boolean); const mean = (k) => week.reduce((s, v) => s + v[k], 0) / (week.length || 1); const varies = week.some((v) => v.calories !== week[0].calories);
+  const title = done && log?.title ? log.title : !day ? (date < t ? 'Nothing written down' : data.plan?.long || !data.plan ? 'Nothing planned' : 'Not planned yet') : day.rest ? 'Rest day' : day.title;
+  return <div className="space-y-3" aria-live="polite"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-[14px] text-dusk-300">{date === t ? 'Today, ' : ''}{fromIso(date).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p><h3 className="text-[19px] font-semibold leading-snug">{title}</h3></div>{done ? <span className="mt-1 inline-flex shrink-0 items-center gap-1.5 rounded-full bg-mint px-3 py-1 text-[14px] font-semibold text-dusk-950"><Check size={15} strokeWidth={3} />{minutesOf(log) ? `${minutesOf(log)} min` : 'Done'}</span> : day && !day.rest && <span className={cx('mt-1 shrink-0 rounded-full px-3 py-1 text-[14px] font-semibold tabular-nums text-dusk-950', FIELD[kindOf(day)])}>{amount(x)}</span>}</div>
+    {!day && !done && date > t && data.plan && !data.plan.long && <p className="text-[15px] leading-snug text-dusk-300">Your next check-in builds these weeks from how the first ones went.</p>}
+    {!food && !done && day && !day.rest && <ul className="space-y-1 text-[15px]">{day.ex.slice(0, 5).map((e) => <li key={e.id} className="flex justify-between gap-3"><span className="min-w-0 truncate">{e.name}</span><span className="shrink-0 tabular-nums text-dusk-300">{said(e)}</span></li>)}{day.ex.length > 5 && <li className="text-dusk-300">And {day.ex.length - 5} more</li>}</ul>}
+    {!hide && x.t && (date >= t || !x.ate) && <div className="grid grid-cols-4 gap-2 rounded-2xl bg-rest px-2 py-3 text-center text-dusk-950">{[['calories', 'Calories'], ...KEYS].map(([k, l]) => <div key={k}><p className="font-head text-[19px] font-bold leading-tight tabular-nums">{n0(x.t[k])}{k === 'calories' ? '' : ' g'}</p><p className="text-[13px] font-medium">{l}</p></div>)}</div>}
+    {!hide && x.ate && date < t && <p className="text-[15px] tabular-nums leading-snug text-dusk-200">You had {n0(x.ate.cal)} calories, {n0(x.ate.p)} g protein, {n0(x.ate.c)} g carbs and {n0(x.ate.f)} g fat.{x.t ? ` Your target was ${n0(x.t.calories)}.` : ''}</p>}
+    {!hide && food && week.length > 1 && <p className="text-[14px] tabular-nums leading-snug text-dusk-300">{varies ? `This week averages ${n0(mean('calories'))} calories a day: ${n0(mean('protein'))} g protein, ${n0(mean('carbs'))} g carbs, ${n0(mean('fat'))} g fat.` : 'Your targets are the same every day.'}</p>}
+    {inWeek && day && <button type="button" className="min-h-11 text-[15px] font-semibold text-glow-300" onClick={() => set({ sheet: null, tab: 'week', viewing: false, month: false, weekDay: date })}>{day.rest ? 'Open this day' : 'Open this workout'}</button>}</div>;
+}
+export function useCalendar(start) {
+  const { data } = useStore(); const t = today(); const hide = !!data.me.hideNumbers || !!targetBlock(data.me); const [mode, setMode] = useState(start === 'food' && !hide ? 'food' : 'train'); const [on, setOn] = useState(t); const [month, setMonth] = useState(first(t)); const food = mode === 'food' && !hide;
+  const end = data.plan?.long ? first(addDays(data.plan.startedOn, data.plan.weeks.length * 7 - 1)) : step(first(t), 1); const lead = DAYS.indexOf(dayKey(month)), count = Math.round((Date.parse(step(month, 1)) - Date.parse(month)) / 864e5); const cells = [...Array(lead).fill(null), ...Array.from({ length: count }, (_, i) => addDays(month, i))];
+  const go = (n) => { const m = step(month, n); setMonth(m); setOn(m === first(t) ? t : m); };
+  const grid = <div className="space-y-3">{!hide && <div className="grid grid-cols-2 gap-1 rounded-2xl bg-ink p-1">{[['train', 'Training'], ['food', 'Food targets']].map(([k, l]) => <button type="button" key={k} aria-pressed={mode === k} onClick={() => setMode(k)} className={cx('min-h-11 rounded-xl text-[15px] font-medium', mode === k ? 'bg-dusk-700 text-dusk-100' : 'text-dusk-300')}>{l}</button>)}</div>}
+    <div className="flex items-center justify-between"><button type="button" aria-label="Month before" disabled={month <= step(first(t), -12)} onClick={() => go(-1)} className="grid size-11 place-items-center rounded-full text-dusk-200 disabled:opacity-30"><ChevronLeft size={22} /></button><h3 className="font-head text-[19px] font-semibold" aria-live="polite">{fromIso(month).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h3><button type="button" aria-label="Month after" disabled={month >= end} onClick={() => go(1)} className="grid size-11 place-items-center rounded-full text-dusk-200 disabled:opacity-30"><ChevronRight size={22} /></button></div>
+    <div className="grid grid-cols-7 gap-1">{DAYS.map((d) => <span key={d} className="pb-1 text-center text-[13px] text-dusk-400"><span aria-hidden="true">{d[0]}</span><span className="sr-only">{DAY_FULL[d]}</span></span>)}
+      {cells.map((d, i) => { if (!d) return <span key={`x${i}`} />; const x = about(data, d); const work = x.day && !x.day.rest; const cal = d < t ? x.ate?.cal : x.t?.calories; const txt = food ? (cal ? n0(cal) : '') : x.done ? '' : work ? amount(x) : ''; const sel = d === on;
+        return <button type="button" key={d} aria-pressed={sel} aria-label={`${fromIso(d).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}, ${x.done ? 'done' : work ? `${x.day.title}, ${amount(x)}` : x.day ? 'rest' : 'nothing planned'}${food && cal ? `, ${n0(cal)} calories` : ''}`} onClick={() => setOn(d)} className={cx('flex min-h-[54px] flex-col items-center gap-1 rounded-xl pb-1 pt-1.5', sel ? 'bg-soft ring-2 ring-glow-400' : d === t && 'bg-soft')}><span className={cx('text-[15px] leading-none tabular-nums', d === t ? 'font-bold text-glow-300' : d < t ? 'text-dusk-400' : 'text-dusk-100')}>{fromIso(d).getDate()}</span>
+          {food ? <span className={cx('text-[12px] font-medium leading-tight tabular-nums', d < t ? 'text-dusk-400' : 'text-dusk-200')}>{txt}</span> : x.done ? <span className="grid size-[22px] place-items-center rounded-full bg-mint text-dusk-950"><Check size={13} strokeWidth={3.5} /></span> : work && <span className={cx('w-full max-w-[52px] whitespace-nowrap rounded-md py-0.5 text-center text-[11px] font-semibold leading-tight tabular-nums tracking-tight text-dusk-950', FIELD[kindOf(x.day)], d < t && 'opacity-45')}>{txt}</span>}</button>; })}</div></div>;
+  return { grid, day: <Day data={data} date={on} food={food} hide={hide} />, food };
+}
+export function CalendarSheet({ close, show }) {
+  const c = useCalendar(show);
+  return <Sheet tall title="Calendar" onClose={close} foot={c.day}><div className="space-y-3 pt-1">{c.grid}{c.food && <button type="button" onClick={() => set({ sheet: { kind: 'ahead' } })} className="flex min-h-12 w-full items-center justify-between gap-3 text-left text-[15px] font-semibold text-glow-300">Cooking ahead? Add up a few days<ChevronRight size={18} className="shrink-0" /></button>}</div></Sheet>;
+}
+export function CalendarCard() { const c = useCalendar(); return <Card className="space-y-4 !p-5"><h2 className="text-xl font-semibold">Calendar</h2>{c.grid}<div className="border-t border-edge pt-4">{c.day}</div></Card>; }

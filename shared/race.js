@@ -37,15 +37,27 @@ export function session({ title, mi, pace, note, mins, detail: extra }) {
 
 // ---- reading it ----
 const DATED = /(?:\b(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s*)?(?:(?<![\d/])(\d{1,2})\/(\d{1,2})\/(20\d\d|\d\d)(?!\d)|(?<!\d)(20\d\d)-(\d\d)-(\d\d)(?!\d))/gi;
+// A table with a heading like "Target miles" over plain numbers: put the unit back beside every number, so each row reads on its own.
+const HEAD = [[/^(?:target |planned |total |goal |run )*(?:miles?|mileage|mi|distance(?: \(?mi(?:les)?\)?)?)(?: \(?target\)?)?$/i, ' mi'], [/^(?:target |distance )*\(?(?:km|kilomet\w+)\)?$/i, ' km'], [/^(?:target |daily |goal )*(?:calories|kcal|cals?)$/i, ' kcal'], [/^(?:target |goal )*protein(?: \(?g(?:rams)?\)?)?$/i, 'g P'], [/^(?:target |goal )*carb(?:s|ohydrates)?(?: \(?g(?:rams)?\)?)?$/i, 'g C'], [/^(?:target |goal )*fats?(?: \(?g(?:rams)?\)?)?$/i, 'g F'], [/^(?:target |goal )*pace(?: \(?(?:min)?\/?mi(?:le)?\)?)?$/i, '/mi']];
+function headed(src) {
+  let cols = null; return src.split('\n').map((line) => {
+    const cut = line.includes('\t') ? '\t' : line.includes('|') ? '|' : /^[^,]*,[^,]*,/.test(line) ? ',' : null; if (!cut) { if (!line.trim()) return line; cols = null; return line; } const cells = line.split(cut);
+    const h = cells.map((c) => HEAD.find(([r]) => r.test(c.replace(/[*_]/g, '').trim()))?.[1] || null); if (h.some(Boolean) && !/\d/.test(line)) { cols = { h, cut }; return line; } if (!cols || cols.cut !== cut) return line;
+    const got = cells.map((c, i) => { const u = cols.h[i], t = c.trim(); if (!u) return c; if (u === '/mi') return /^\d{1,2}:\d\d(?:\s*[-–]\s*\d{1,2}:\d\d)?$/.test(t) ? `${t}/mi` : c; return /^\d[\d,]*(?:\.\d+)?$/.test(t) ? (/^0+(?:\.0+)?$/.test(t) && /mi|km/.test(u) ? '' : `${t}${u}`) : c; });
+    const at = (u) => got.findIndex((_, i) => cols.h[i] === u); const k = at(' kcal'); if (k >= 0 && /kcal/.test(got[k])) { const n = +got[k].replace(/[^\d.]/g, ''); got[k] = `(${Math.round(n)} kcal${['g P', 'g C', 'g F'].map((u) => at(u)).filter((i) => i >= 0 && /\d/.test(got[i])).map((i) => { const v = got[i].trim(); got[i] = ''; return ` / ${Math.round(parseFloat(v))}${cols.h[i]}`; }).join('')})`; }
+    return got.join(cut === ',' ? '\t' : cut); // rows read left to right, whatever separated them
+  }).join('\n');
+}
 export function readPlanText(text, today) {
-  const src = String(text || '').replace(/\u00a0/g, ' ').replace(/\r/g, ''); const out = { days: [], phases: [], race: null, rate: 0, easeWeeks: 0, avg: 0 };
+  const src = headed(String(text || '').replace(/\u00a0/g, ' ').replace(/\r/g, '')).replace(/\b(?:target |planned |total )?(?:miles|distance)\s*[:=]\s*(\d+(?:\.\d+)?)\b(?![.:/]\d|[ \t]*(?:km|k\b|mi))/gi, '$1 mi'); const out = { days: [], phases: [], race: null, rate: 0, easeWeeks: 0, avg: 0 };
   const hits = [...src.matchAll(new RegExp(DATED.source, 'gi'))].map((m) => ({ at: m.index, end: m.index + m[0].length, date: m[4] ? real(+m[4], +m[5], +m[6]) : real(+m[3] < 100 ? 2000 + +m[3] : +m[3], +m[1], +m[2]) }));
   const label = (t) => { const m = /(week\s*\d+[^\t\n|,]{0,30})[\s,|]*$/i.exec(t); return m ? { text: m[1], at: m.index } : null; };
   let name = null; hits.forEach((h, i) => {
     const before = label(src.slice(Math.max(0, h.at - 45), h.at)); if (before) name = before.text; if (!h.date) return; let row = src.slice(h.end, hits[i + 1]?.at ?? Math.min(src.length, h.end + 400)); const next = label(row); if (next) row = row.slice(0, next.at); if (i === hits.length - 1) row = row.split('\n').slice(0, row.startsWith('\n') ? 2 : 1).join('\n');
-    row = row.replace(/[\t|]+/g, ' ').replace(/\s*\n\s*/g, ' ').trim(); if (!row) return; const flat = bare(row); const m = /(\d+(?:\.\d+)?)\s*(mi(?:les?)?|km)\b/i.exec(flat.replace(/(\d+(?:\.\d+)?)\s*(mi)(?=[A-Z0-9])/g, (q, a, b) => q)) || /(\d+(?:\.\d+)?)\s*(mi|km)(?=[A-Z0-9])/.exec(flat); const rest0 = /^\W*(?:total\s+)?(?:full\s+)?rest\b|^\W*off\b/i.test(flat); if (!m && !rest0 && !/\b(run|tempo|walk|bike|swim|strength|yoga|kettlebell|mobility|race|long|easy)\b/i.test(flat)) return;
+    row = row.replace(/[\t|]+/g, ' ').replace(/\s*\n\s*/g, ' ').trim().replace(/^(?:mon|tue|wed|thu|fri|sat|sun)(?:day|s|sday|nesday|rs|rsday|r|urday)?\b[\s:,.–-]*(?=\w)/i, ''); if (!row) return; const flat = bare(row); const m = /(\d+(?:\.\d+)?)\s*(mi(?:les?)?|km)\b/i.exec(flat.replace(/(\d+(?:\.\d+)?)\s*(mi)(?=[A-Z0-9])/g, (q, a, b) => q)) || /(\d+(?:\.\d+)?)\s*(mi|km)(?=[A-Z0-9])/.exec(flat); const rest0 = /^\W*(?:total\s+)?(?:full\s+)?rest\b|^\W*off\b/i.test(flat); if (!m && !rest0 && !/\b(run|tempo|walk|bike|swim|strength|yoga|kettlebell|mobility|race|long|easy)\b/i.test(flat)) return;
     const title = m ? row.slice(0, m.index) : row.replace(FUEL, '').split(/[.;]|\d:\d\d/)[0]; let more = m ? row.slice(m.index + m[0].length) : ''; const fuel = fuelOf(row), pace = paceOf(more); let note = more.replace(FUEL, ' ').replace(PACE, ' ').replace(/^\s*rest(?=[A-Z\d\s,(]|$)/i, ' ').replace(/\((?:zone\s*\d|tempo|easy)\)/gi, ' '); note = tidy(note.replace(/\s*\(\s*\)/g, '')).replace(/^\((.*)\)$/, '$1');
     const mi = m ? parseFloat(m[1]) * (/km/i.test(m[2]) ? 0.62137 : 1) : 0; const tick = /^(easy \+ [a-z ]*strides)(?=[A-Z]|$)/i.exec(note); if (tick) note = tidy(note.slice(tick[0].length)); note = note.replace(/\((\d[\d,]*) ?kcal\)/, '').trim();
+    if (!m && !rest0 && !/\brest\b/i.test(flat) && !/\b(?:walk|bike|swim|strength|yoga|kettlebell|mobility)\b/i.test(flat)) out.unsure = true; // a run with no distance I can see: better to ask Coach than to guess
     out.days.push({ date: h.date, week: name ? /\(([^)]+)\)/.exec(name)?.[1] || tidy(name) : '', mi: n1(mi), ...session({ title, mi, pace, note }), ...(fuel ? { fuel } : {}) });
   });
   { const by = new Map(); for (const d of out.days) by.set(d.date, d); out.days = [...by.values()].sort((a, b) => a.date.localeCompare(b.date)); }

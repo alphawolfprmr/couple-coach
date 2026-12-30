@@ -4,11 +4,11 @@ import { Check } from 'lucide-react';
 import { Btn, Sheet, cx } from './ui.jsx';
 import { coachOn, dayFor, set, targetsFor, today, useStore } from './store.js';
 import { addDays, fromIso } from '../shared/planner.js';
-import { milesOf } from '../shared/race.js';
+import { dayFar } from '../shared/library.js';
 
 const n0 = (v) => Math.round(v).toLocaleString(); const KEYS = ['calories', 'protein', 'carbs', 'fat'];
 const day = (d, o) => fromIso(d).toLocaleDateString('en-US', o); const list = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
-export const comingDays = (data, n) => Array.from({ length: n }, (_, i) => { const date = addDays(today(), i + 1), d = dayFor(data, date), mi = milesOf(d); return { date, t: targetsFor(data, date), what: d.rest ? 'Rest day' : mi && !/\d/.test(d.title) ? `${d.title}, ${mi} ${mi === 1 ? 'mile' : 'miles'}` : d.title }; });
+export const comingDays = (data, n) => Array.from({ length: n }, (_, i) => { const date = addDays(today(), i + 1), d = dayFor(data, date), mi = dayFar(d); return { date, t: targetsFor(data, date), what: d.rest ? 'Rest day' : mi && !/\d/.test(d.title) ? `${d.title}, ${mi} ${mi === 1 ? 'mile' : 'miles'}` : d.title }; });
 const macros = (t) => `${n0(t.protein)} g protein, ${n0(t.carbs)} g carbs, ${n0(t.fat)} g fat`;
 export function AheadSheet({ close }) {
   const s = useStore(); const { data } = s; const [n, setN] = useState(7); const [on, setOn] = useState([]); const days = comingDays(data, n); if (!days[0].t) return null;

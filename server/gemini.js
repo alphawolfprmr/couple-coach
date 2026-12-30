@@ -68,7 +68,7 @@ const planSchema = {
     days: { type: 'array', description: 'All seven days, Mon to Sun', items: { type: 'object', properties: {
       day: { type: 'string', enum: DAYS }, rest: { type: 'boolean' }, title: str('Short plain title'),
       exercises: { type: 'array', items: { type: 'object', properties: {
-        exercise: { type: 'string', enum: LIBRARY.map((x) => x.id) }, sets: { type: 'integer' }, reps: { type: 'integer' }, seconds: { type: 'integer' }, minutes: { type: 'integer' }, note: str('Optional personal tip, under 15 words'),
+        exercise: { type: 'string', enum: LIBRARY.map((x) => x.id) }, sets: { type: 'integer' }, reps: { type: 'integer' }, seconds: { type: 'integer' }, minutes: { type: 'integer' }, miles: { type: ['number', 'null'], description: 'For a run, walk or ride set by distance: the exact miles. Always fill this in when they gave miles, and never turn their miles into minutes.' }, pace: { type: ['string', 'null'], description: 'Only if they gave one, like 9:15-9:45/mi' }, note: str('Optional personal tip, under 15 words'),
       }, required: ['exercise'] } },
     }, required: ['day', 'rest', 'title', 'exercises'] } },
   }, required: ['label', 'why', 'days'],
@@ -138,7 +138,7 @@ const APP = `THE APP YOU LIVE IN (when they ask how to do something, tell them e
 - Five tabs along the bottom: Today, Workouts, Coach (this chat), Food, Progress. The gear at the top of Today opens Settings.
 - Start workout, on Today: shows each move with a moving figure, keeps track of sets, times rests and suggests a weight. It does not count reps: they count those themselves and tap when the set is done. Inside it: This hurts, Make it easier, Make it harder, Swap this move. They can stop and come back the same day.
 - Need a change?, on Today: a 15-minute version, or do it another day. Workouts shows the week and all four weeks; tap a day to add, move or change things.
-- Food: tap the plus beside a meal to search, scan a barcode, take a photo, or pick something they usually have. Tapping a food or meal's name lets them type any amount, such as 0.25 of a batch. Your foods, further down the Food tab, is where they scan or add everything in their kitchen without logging it as eaten. Progress: charts, weight and medals.
+- Food: tap the plus beside a meal to search, scan a barcode, take a photo, or pick something they usually have. Tapping a food or meal's name lets them type any amount, such as 0.25 of a batch. Calendar, on Workouts and under today’s numbers on Food, shows any day of the month with its workout and food targets. Runs can show in miles or minutes, with a switch at the top of Workouts. Your foods, further down the Food tab, is where they scan or add everything in their kitchen without logging it as eaten. Progress: charts, weight and medals.
 - Every week or so a check-in asks how it felt and shapes the weeks ahead. Settings has reminders (Messages), Apple Watch and Garmin, themes, what's shared with their partner, and a backup key.
 - Chats with you are private. Their partner can never see them.
 `;
@@ -156,7 +156,8 @@ const PLAN_RULES = (me) => {
 - Cover the whole body across the week. Put big moves first. Avoid the same hard group two days in a row.
 - You design one representative week. The app grows it over four weeks by itself (a rep, a few seconds or a couple of minutes at a time), so write week one and do not try to add progression.
 - At least two days a week should include strength work covering the whole body, unless they train only once.
-- Use notes for tempo, effort or interval structure, and for personal touches.`;
+- Use notes for tempo, effort or interval structure, and for personal touches.
+- Runs: ${me.runIn === 'min' ? 'they like their runs in minutes, but if they give you a schedule in miles, keep the exact miles in "miles"' : level(me) === 1 ? 'use minutes, unless they gave you miles' : 'give every run in "miles"'}. When they share a schedule of their own, copy each day, distance and pace exactly as written.`;
 };
 
 const LONG_RULES = `They follow a long plan they brought with them, tied to real dates. It is theirs. Follow it, know what is coming, and coach them through it.

@@ -16,7 +16,7 @@ function limbGeo(rs, len) {
 // Colors follow the kind of session, so a color always means the same thing.
 export const LOOK = { strength: { bg: '#ffb084', hl: 0xe0431f }, cardio: { bg: '#8fcdff', hl: 0x1f63e0 }, stretch: { bg: '#cdb8ff', hl: 0x6d38d6 }, rest: { bg: '#98e3c3', hl: 0x0f7f58 } };
 
-export function mountFigure(canvas, animName, { still = false, kind = 'strength', zoom = 1, touch = true } = {}) {
+export function mountFigure(canvas, animName, { still = false, kind = 'strength', zoom = 1, touch = true, turn = null } = {}) {
   const look = LOOK[kind];
   const A = POSES[animName] || POSES.stretch;
   const gl = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
@@ -84,7 +84,10 @@ export function mountFigure(canvas, animName, { still = false, kind = 'strength'
       // feet: flat on the ground when they can be, otherwise at a right angle to the shin
       const k = V(s.foot).sub(V(s.knee)).normalize(); const toe = new T.Vector3(0.17, -0.045, 0);
       const pr = V(s.kd).addScaledVector(k, -V(s.kd).dot(k)); const kneeFw = V(s.knee).sub(V(s.hip).add(V(s.foot)).multiplyScalar(0.5));
-      if (k.y > -0.35) { const n = kneeFw.length() > 0.03 ? kneeFw : pr; n.addScaledVector(k, -n.dot(k)).normalize(); toe.copy(n).multiplyScalar(0.15).addScaledVector(k, 0.05); if (s.foot[1] < 0.14 && k.y > -0.35 && Math.abs(o.p[1] - 0.12) > 0.03) toe.set(k.x < 0 && o.p[0] > s.foot[0] ? (s.foot[1] < 0.1 ? -0.17 : 0.05) : 0.17, s.foot[1] < 0.1 && k.x < 0 ? 0 : -s.foot[1] + 0.03, 0); }
+      const back = A.tuck && s.foot[0] < o.p[0] - 0.12; // the back foot of a lunge stays on its toes
+      if (A.side) toe.set(0.02, 0, 0.17);
+      else if (back) { toe.y = -Math.max(0.045, Math.min(0.14, s.foot[1] - 0.025)); toe.x = Math.sqrt(0.175 ** 2 - toe.y ** 2); }
+      else if (k.y > -0.35) { const n = kneeFw.length() > 0.03 ? kneeFw : pr; n.addScaledVector(k, -n.dot(k)).normalize(); toe.copy(n).multiplyScalar(0.15).addScaledVector(k, 0.05); if (s.foot[1] < 0.14 && k.y > -0.35 && Math.abs(o.p[1] - 0.12) > 0.03) toe.set(k.x < 0 && o.p[0] > s.foot[0] ? (s.foot[1] < 0.1 ? -0.17 : 0.05) : 0.17, s.foot[1] < 0.1 && k.x < 0 ? 0 : -s.foot[1] + 0.03, 0); }
       else if (s.foot[1] > 0.085) { toe.y = -Math.min(0.13, s.foot[1] - 0.025); toe.x = Math.sqrt(0.175 ** 2 - toe.y ** 2); }
       const heel = V(s.foot).addScaledVector(toe, -0.22); m.foot.position.copy(heel).add(toe); m.foot.quaternion.setFromUnitVectors(UP, heel.clone().sub(m.foot.position).normalize());
     });
@@ -96,7 +99,7 @@ export function mountFigure(canvas, animName, { still = false, kind = 'strength'
   for (let i = 0; i < 12; i++) { const o = pose(i / 12); for (const p of [o.head, o.p, ...o.sides.flatMap((s) => [s.hand, s.foot, s.knee, s.elbow])]) { lo.min(V(p)); hi.max(V(p)); } }
   for (const [k, c, s] of A.props || []) if (k === 'box') { hi.y = Math.max(hi.y, Math.min(1.6, c[1] + s[1] / 2)); }
   lo.y = 0; hi.y += 0.12; const mid = lo.clone().add(hi).multiplyScalar(0.5); const size = hi.clone().sub(lo);
-  floor.position.x = ring.position.x = mid.x; let yaw = A.front ? 1.15 : (A.view || 1) * 0.62; let user = 0;
+  floor.position.x = ring.position.x = mid.x; let yaw = A.front ? 1.15 : (A.view || 1) * 0.62; let user = turn === null ? 0 : turn - yaw;
   let W = 0, H = 0;
   const fit = () => {
     const w = canvas.clientWidth || 320, h = canvas.clientHeight || 220; if (w !== W || h !== H) { W = w; H = h; gl.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); gl.setSize(w, h, false); cam.aspect = w / h; }

@@ -171,3 +171,11 @@ Under today's food targets, **See the days ahead** lists the next one or two wee
 ## Your foods
 
 **Food > Your foods** (`src/pantry.jsx`) fills the food list without logging anything. **Scan your kitchen** keeps the camera open and adds one barcode after another; unknown ones wait in the list with a button to add them from their label. Scanned foods show up in search, below what someone really eats, and in the partner's search while sharing is on. Up to 1,200 foods each.
+
+## Calendar, miles and big screens
+
+- **Calendar** (`src/calendar.jsx`): opens from Workouts and from today's numbers on Food. Training or food targets for every day of a month; tapping a day shows its moves and macros. Days a plan doesn't reach stay empty.
+- **Miles or minutes**: `me.runIn`, set with the switch on Workouts. It only changes how runs are shown. A run written in minutes shows "about" so many miles, from recent watch paces when there are some.
+- **Uploads** (`shared/race.js`): tables with headings such as Target miles, Pace, Calories or Protein over plain numbers are read by column.
+- **Big screens**: from 1024 px wide there is a side menu, two columns and centered pop-ups. Phones are unchanged.
+- **Demos** (`src/poses.js`): after changing one, run `tools/thumbs.py` so the small pictures match.

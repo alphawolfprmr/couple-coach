@@ -3,11 +3,16 @@
 // x = forward, y = up, z = the figure's left. t = torso lean in degrees (90 = face down, -90 = on the back).
 // Hands: r = relative to that shoulder, w = a fixed point in the room. A single entry is mirrored to both sides.
 const HANG = { r: [0.03, -0.54, 0.05] };
-const STAND = { p: [0, 0.93], t: 0, f: [0, 0.07, 0.11], h: HANG };
+const STAND = { p: [0, 0.944], t: 0, f: [0, 0.07, 0.11], h: HANG };
 const D = Math.PI / 180;
 // A straight body from ankle to shoulder (push-ups, planks)
-const line = (ax, ay, shoulderY, rest) => { const a = Math.asin((shoulderY - ay) / 1.36); return { p: [ax + 0.86 * Math.cos(a), ay + 0.86 * Math.sin(a)], t: 90 - a / D, f: [ax, ay, 0.09], kd: [0, -1], ed: [-0.6, 0.2, 1], hd: -25, ...rest }; };
-const kline = (kx, shoulderY, rest) => { const a = Math.asin((shoulderY - 0.08) / 0.94); return { p: [kx + 0.44 * Math.cos(a), 0.08 + 0.44 * Math.sin(a)], t: 90 - a / D, f: [kx - 0.38, 0.24, 0.09], kd: [0.3, -1], ed: [-0.6, 0.2, 1], hd: -25, ...rest }; };
+const line = (ax, ay, shoulderY, rest) => { const a = Math.asin((shoulderY - ay) / 1.375); return { p: [ax + 0.875 * Math.cos(a), ay + 0.875 * Math.sin(a)], t: 90 - a / D, f: [ax, ay, 0.09], kd: [0, -1], ed: [-0.75, 0.1, 1], hd: -25, ...rest }; };
+const kline = (kx, shoulderY, rest) => { const a = Math.asin((shoulderY - 0.08) / 0.94); return { p: [kx + 0.44 * Math.cos(a), 0.08 + 0.44 * Math.sin(a)], t: 90 - a / D, f: [kx - 0.38, 0.24, 0.09], kd: [0.3, -1], ed: [-0.75, 0.1, 1], hd: -25, ...rest }; };
+// Forearm planks: elbows straight under the shoulders, forearms flat and pointing forward.
+const forearms = (ax, floor, up) => { const y = floor + 0.29 + up; const a = Math.asin((y - 0.12) / 1.345); const sx = ax + 1.345 * Math.cos(a); return line(ax, 0.12, 0.12 + 1.375 * Math.sin(a), { h: { w: [sx + 0.267, floor, 0.18] }, ed: [-0.3, -1, 0.02] }); };
+// On one side, chest to the viewer: feet stacked, elbow under the shoulder, the other arm up.
+const onside = (lift) => { const a = Math.asin((0.42 + lift) / 1.375); const p = [-0.86 + 0.875 * Math.cos(a), 0.1 + 0.875 * Math.sin(a)]; const c = [p[0] + 0.5 * Math.cos(a), p[1] + 0.5 * Math.sin(a)]; const lo = [c[0] + 0.19 * Math.sin(a) - 0.03 * Math.cos(a), c[1] - 0.19 * Math.cos(a) - 0.03 * Math.sin(a)]; const leg = (hy, y) => p[0] - Math.sqrt(0.876 ** 2 - (hy - y) ** 2); return { p, t: 90 - a / D, tw: -90, f: [[leg(p[1] + 0.095, 0.155), 0.155, 0], [leg(p[1] - 0.095, 0.055), 0.055, 0]], kd: [0, 0, 1], h: [{ r: [-0.04, 0.545, 0] }, { w: [lo[0] + 0.02, 0.045, 0.265] }], ed: [0, -1, 0], hd: 0 }; };
+const lean = (fx, t, rest) => ({ p: [fx + 0.872 * Math.sin(t * D), 0.07 + 0.872 * Math.cos(t * D)], t, f: [fx, 0.07, 0.1], ...rest }); // one straight line leaning from the ankles
 const SUPINE = { p: [0, 0.12], t: -90, f: [0.42, 0.07, 0.12], kd: [0, 1], hd: 0, h: { w: [0.02, 0.05, 0.27] } };
 const QUAD = { p: [0, 0.52], t: 90, f: [-0.42, 0.07, 0.1], kd: [0.4, -1], h: { w: [0.52, 0.05, 0.19] }, ed: [-1, 0, 0.3], hd: -20 };
 const SIT = { p: [0, 0.12], t: 0, f: [0.85, 0.1, 0.09], kd: [0, 1] };
@@ -18,9 +23,15 @@ const gait = (o) => (u) => {
   const arm = (k) => ({ r: o.bent ? [0.17 + 0.2 * k, -0.26 + 0.1 * Math.abs(k) * (k > 0 ? 1.4 : -0.4), -0.02] : [0.03 + o.arm * k, -0.53 + 0.03 * Math.abs(k), 0.04] });
   return { p: [0, o.y + o.bob * Math.cos(u * 4 * Math.PI)], t: o.t, f: [[a[0], a[1], 0.08], [b[0], b[1], 0.08]], h: [arm(-sw), arm(sw)], ed: [-1, -0.2, 0.3] };
 };
+// Running leaves the ground: each foot is down for about a third of the stride, lands close to the body and pushes off behind it.
+const runner = (o) => (u) => {
+  const DOWN = 0.36; const leg = (q) => { q = ((q % 1) + 1) % 1; if (q < DOWN) { const k = q / DOWN; return [o.land - (o.land + o.push) * k, 0.07 + 0.07 * k ** 4]; } const w = (q - DOWN) / (1 - DOWN); const e = w * w * (3 - 2 * w); return [-o.push + (o.land + o.push) * e + 0.1 * Math.sin(Math.PI * w) * w, 0.07 + 0.07 * (1 - w) ** 4 + o.lift * Math.sin(Math.PI * w * (1.45 - 0.45 * w))]; };
+  const a = leg(u), b = leg(u + 0.5); const sw = Math.cos((u - 0.06) * 2 * Math.PI); const arm = (k) => ({ r: [0.14 + 0.21 * k, -0.25 + 0.1 * Math.abs(k) * (k > 0 ? 1.5 : -0.3), -0.04 - 0.03 * k] });
+  return { p: [0, 0.915 - o.bob * Math.cos((u - DOWN / 2) * 4 * Math.PI)], t: o.t, f: [[a[0], a[1], 0.07], [b[0], b[1], 0.07]], h: [arm(-sw), arm(sw)], ed: [-1, -0.2, 0.3], hd: -o.t * 0.6 };
+};
 const glide = (u) => { const a = u * 2 * Math.PI; const ft = (q) => [0.24 * Math.cos(q), 0.2 + 0.07 * Math.sin(q), 0.1]; const s = Math.cos(a); return { p: [0, 1.04], t: 4, f: [ft(a), ft(a + Math.PI)], h: [{ w: [0.36 - 0.13 * s, 1.36, 0.22] }, { w: [0.36 + 0.13 * s, 1.36, 0.22] }], ed: [-0.4, -1, 0.3] }; };
-const march = (u) => { const up = (q) => Math.max(0, Math.sin(q * 2 * Math.PI)); const a = up(u), b = up(u + 0.5); const sw = Math.sin(u * 2 * Math.PI); return { p: [0, 0.93], t: 0, f: [[0.16 * a, 0.07 + 0.42 * a, 0.1], [0.16 * b, 0.07 + 0.42 * b, 0.1]], h: [{ r: [0.12 - 0.2 * sw, -0.42, 0.04] }, { r: [0.12 + 0.2 * sw, -0.42, 0.04] }], ed: [-1, -0.2, 0.3] }; };
-const jack = (u) => { const s = Math.abs(Math.sin(u * 2 * Math.PI)); const L = u < 0.5; const an = (-88 + 165 * s) * D; return { p: [0, 0.93 - 0.03 * s, (L ? 0.1 : -0.1) * s], t: 0, f: [[0, 0.07, 0.1 + (L ? 0.36 * s : 0)], [0, 0.07, 0.1 + (L ? 0 : 0.36 * s)]], h: { r: [0.05, 0.54 * Math.sin(an), 0.03 + 0.54 * Math.cos(an)] }, ed: [0, -0.3, -1] }; };
+const march = (u) => { const up = (q) => Math.max(0, Math.sin(q * 2 * Math.PI)); const a = up(u), b = up(u + 0.5); const sw = Math.sin(u * 2 * Math.PI); return { p: [0, 0.944], t: 0, f: [[0.16 * a, 0.07 + 0.42 * a, 0.1], [0.16 * b, 0.07 + 0.42 * b, 0.1]], h: [{ r: [0.12 - 0.2 * sw, -0.42, 0.04] }, { r: [0.12 + 0.2 * sw, -0.42, 0.04] }], ed: [-1, -0.2, 0.3] }; };
+const jack = (u) => { const s = Math.abs(Math.sin(u * 2 * Math.PI)); const L = u < 0.5; const an = (-88 + 165 * s) * D; return { p: [0, 0.944 - 0.045 * s, (L ? 0.1 : -0.1) * s], t: 0, f: [[0, 0.07, 0.1 + (L ? 0.36 * s : 0)], [0, 0.07, 0.1 + (L ? 0 : 0.36 * s)]], h: { r: [0.05, 0.54 * Math.sin(an), 0.03 + 0.54 * Math.cos(an)] }, ed: [0, -0.3, -1] }; };
 const bike = (u) => { const a = u * 2 * Math.PI; const ped = (q) => [0.2 + 0.16 * Math.cos(q), 0.4 - 0.16 * Math.sin(q), 0.1]; return { p: [-0.12, 1.02], t: 32, f: [ped(a), ped(a + Math.PI)], h: { w: [0.56, 1.06, 0.2] }, ed: [-0.5, -1, 0.4], hd: -15 }; };
 
 const LEG = ['thigh', 'glute'];
@@ -29,19 +40,19 @@ export const POSES = {
   squat: { k: [{ ...STAND, f: [0, 0.07, 0.17] }, { p: [-0.26, 0.5], t: 38, f: [0, 0.07, 0.17], h: { r: [0.5, 0, -0.03] }, kd: [1, 0, 0.35], hd: -15 }], hl: LEG },
   goblet: { k: [{ ...STAND, f: [0, 0.07, 0.17], h: { r: [0.2, -0.18, -0.13] } }, { p: [-0.22, 0.5], t: 26, f: [0, 0.07, 0.17], h: { r: [0.24, -0.13, -0.13] }, kd: [1, 0, 0.4], hd: -10 }], ed: [0, -1, 0.3], hl: LEG, props: [['dbv']] },
   backsquat: { k: [{ ...STAND, f: [0, 0.07, 0.17], h: { r: [-0.07, 0.03, 0.16] } }, { p: [-0.26, 0.52], t: 38, f: [0, 0.07, 0.17], h: { r: [-0.04, 0.08, 0.16] }, kd: [1, 0, 0.35], hd: -15 }], ed: [-0.4, -1, 0.1], hl: LEG, props: [['bar', 1]] },
-  split: { k: [{ p: [-0.1, 0.84], t: 2, f: [[0.3, 0.07, 0.1], [-0.55, 0.15, 0.1]], h: { r: [0.04, -0.3, 0.12] } }, { p: [-0.1, 0.53], t: 4, f: [[0.3, 0.07, 0.1], [-0.55, 0.15, 0.1]], h: { r: [0.04, -0.3, 0.12] }, kd: [[1, 0], [0.4, -1]] }], ed: [-0.4, 0, 1], kd: [[1, 0], [0.4, -1]], hl: LEG },
-  lunge: { k: [STAND, { p: [-0.18, 0.53], t: 8, f: [[0.12, 0.07, 0.1], [-0.68, 0.15, 0.1]], h: { r: [0.2, -0.3, -0.05] } }], kd: [[1, 0], [0.4, -1]], ed: [-0.5, -1, 0.2], hl: LEG },
-  dblunge: { k: [STAND, { p: [-0.18, 0.53], t: 8, f: [[0.12, 0.07, 0.1], [-0.68, 0.15, 0.1]], h: HANG }], kd: [[1, 0], [0.4, -1]], hl: LEG, props: [['db']] },
-  stepup: { k: [{ ...STAND, p: [-0.02, 0.93], f: [[0, 0.07, 0.1], [0, 0.07, 0.1]] }, { p: [0.08, 0.92], t: 12, f: [[0.42, 0.33, 0.1], [0, 0.07, 0.1]], h: { r: [0.1, -0.5, 0.05] } }, { p: [0.42, 1.19], t: 0, f: [[0.42, 0.33, 0.1], [0.42, 0.33, 0.1]], h: HANG }], hl: LEG, props: [['box', [0.52, 0.13], [0.5, 0.26, 0.6]]] },
+  split: { k: [{ p: [-0.1, 0.84], t: 2, f: [[0.3, 0.07, 0.1], [-0.55, 0.16, 0.1]], h: { r: [0.05, -0.41, 0] } }, { p: [-0.1, 0.53], t: 4, f: [[0.3, 0.07, 0.1], [-0.55, 0.16, 0.1]], h: { r: [0.05, -0.41, 0] }, kd: [[1, 0], [0.4, -1]] }], ed: [-0.4, 0, 1], kd: [[1, 0], [0.4, -1]], hl: LEG, tuck: 1 },
+  lunge: { k: [STAND, { p: [-0.3, 0.53], t: 8, f: [[0, 0.07, 0.1], [-0.8, 0.16, 0.1]], h: { r: [0.2, -0.3, -0.05] } }], kd: [[1, 0], [0.4, -1]], ed: [-0.5, -1, 0.2], hl: LEG, tuck: 1 },
+  dblunge: { k: [STAND, { p: [-0.3, 0.53], t: 8, f: [[0, 0.07, 0.1], [-0.8, 0.16, 0.1]], h: HANG }], kd: [[1, 0], [0.4, -1]], hl: LEG, tuck: 1, props: [['db']] },
+  stepup: { k: [{ ...STAND, p: [-0.02, 0.944], f: [[0, 0.07, 0.1], [0, 0.07, 0.1]] }, { p: [0.08, 0.92], t: 12, f: [[0.42, 0.33, 0.1], [0, 0.07, 0.1]], h: { r: [0.1, -0.5, 0.05] } }, { p: [0.42, 1.19], t: 0, f: [[0.42, 0.33, 0.1], [0.42, 0.33, 0.1]], h: HANG }], hl: LEG, props: [['box', [0.52, 0.13], [0.5, 0.26, 0.6]]] },
   goodmorning: { k: [{ ...STAND, h: { r: [0.17, -0.12, -0.24] } }, { p: [-0.26, 0.88], t: 72, f: [0, 0.07, 0.11], h: { r: [0.16, -0.14, -0.24] }, hd: -10 }], ed: [0.3, -1, 0.3], hl: ['thigh', 'glute'] },
   rdl: { k: [{ ...STAND, h: { r: [0.13, -0.52, 0.01] } }, { p: [-0.27, 0.86], t: 74, f: [0, 0.07, 0.11], h: { r: [-0.07, -0.54, 0] }, hd: -10 }], hl: ['thigh', 'glute'], props: [['db', 'z']] },
-  deadlift: { k: [{ ...STAND, h: { w: [0.14, 0.88, 0.22] } }, { p: [-0.3, 0.6], t: 56, f: [0, 0.07, 0.11], h: { w: [0.12, 0.32, 0.22] }, hd: -20 }], hl: ['thigh', 'glute', 'back'], props: [['bar', 1]] },
+  deadlift: { k: [{ ...STAND, h: { w: [0.16, 0.89, 0.24] } }, { p: [-0.35, 0.535], t: 62, f: [0, 0.07, 0.11], h: { w: [0.13, 0.215, 0.24] }, hd: -20 }], hl: ['thigh', 'glute', 'back'], props: [['bar', 1]] },
   bridge: { k: [SUPINE, { ...SUPINE, p: [-0.06, 0.37], t: -120 }], ed: [0, 0, 1], hl: ['glute', 'thigh'] },
   bridgehold: { k: [{ ...SUPINE, p: [-0.06, 0.36], t: -119 }, { ...SUPINE, p: [-0.06, 0.38], t: -121 }], ed: [0, 0, 1], hl: ['glute'], sec: 4 },
-  wallpush: { k: [{ p: [0.02, 0.92], t: 10, f: [-0.12, 0.07, 0.1], h: { w: [0.66, 1.3, 0.24] } }, { p: [0.14, 0.89], t: 18, f: [-0.12, 0.09, 0.1], h: { w: [0.66, 1.3, 0.24] } }], ed: [-0.5, -0.6, 0.7], hl: ['chest', 'uarm'], props: [['box', [0.72, 0.95], [0.06, 1.9, 1.1]]], view: -1 },
+  wallpush: { k: [lean(-0.12, 10, { h: { w: [0.65, 1.3, 0.23] } }), lean(-0.12, 20, { h: { w: [0.65, 1.3, 0.23] } })], ed: [-0.7, -0.8, 0.6], hl: ['chest', 'uarm'], props: [['box', [0.72, 0.95], [0.06, 1.9, 1.1]]], view: -1 },
   incpush: { k: [line(-0.8, 0.12, 1.06, { h: { w: [0.27, 0.54, 0.24] } }), line(-0.8, 0.12, 0.72, { h: { w: [0.27, 0.54, 0.24] } })], hl: ['chest', 'uarm'], props: [['box', [0.4, 0.25], [0.42, 0.5, 0.8]]] },
-  kneepush: { k: [kline(-0.4, 0.58, { h: { w: [0.38, 0.05, 0.26] } }), kline(-0.4, 0.24, { h: { w: [0.38, 0.05, 0.26] } })], hl: ['chest', 'uarm'] },
-  push: { k: [line(-0.86, 0.12, 0.6, { h: { w: [0.36, 0.05, 0.26] } }), line(-0.86, 0.12, 0.24, { h: { w: [0.36, 0.05, 0.26] } })], hl: ['chest', 'uarm'] },
+  kneepush: { k: [kline(-0.4, 0.58, { h: { w: [0.38, 0.05, 0.25] } }), kline(-0.4, 0.24, { h: { w: [0.38, 0.05, 0.25] } })], hl: ['chest', 'uarm'] },
+  push: { k: [line(-0.86, 0.12, 0.6, { h: { w: [0.41, 0.05, 0.25] } }), line(-0.86, 0.12, 0.25, { h: { w: [0.41, 0.05, 0.25] } })], hl: ['chest', 'uarm'] },
   floorpress: { k: [{ ...SUPINE, h: { w: [-0.42, 0.38, 0.4] } }, { ...SUPINE, h: { w: [-0.48, 0.66, 0.2] } }], ed: [0.5, -1, 1], hl: ['chest', 'uarm'], props: [['db', 'z']] },
   bench: { k: [{ ...SUPINE, p: [0, 0.57], f: [0.5, 0.07, 0.22], h: { w: [-0.44, 0.78, 0.42] } }, { ...SUPINE, p: [0, 0.57], f: [0.5, 0.07, 0.22], h: { w: [-0.48, 1.11, 0.2] } }], ed: [0.4, -1, 0.8], hl: ['chest', 'uarm'], props: [['db', 'z'], ['box', [-0.38, 0.4], [1.05, 0.1, 0.32]], ['box', [-0.75, 0.18], [0.08, 0.36, 0.3]], ['box', [0, 0.18], [0.08, 0.36, 0.3]]] },
   press: { k: [{ ...STAND, h: { r: [0.1, 0.08, 0.06] } }, { ...STAND, h: { r: [0.02, 0.54, -0.03] } }], ed: [0.3, -1, 0.5], hl: ['shoulder', 'uarm'], props: [['db', 'z']] },
@@ -52,36 +63,36 @@ export const POSES = {
   row: { k: [{ p: [-0.2, 0.84], t: 66, f: [[-0.3, 0.07, 0.12], [0.02, 0.07, 0.1]], h: [{ r: [0.02, -0.54, 0] }, { w: [0.4, 0.5, 0.12] }], hd: -10 }, { p: [-0.2, 0.84], t: 66, f: [[-0.3, 0.07, 0.12], [0.02, 0.07, 0.1]], h: [{ r: [-0.22, -0.16, 0.02] }, { w: [0.4, 0.5, 0.12] }], hd: -10 }], ed: [-0.6, 0.8, 0.3], hl: ['back', 'uarm'], props: [['db', 'r'], ['box', [0.52, 0.23], [0.5, 0.46, 0.36]]] },
   pulldown: { k: [{ p: [0, 0.56], t: -6, f: [0.42, 0.07, 0.14], h: { r: [0.1, 0.5, 0.18] } }, { p: [0, 0.56], t: -12, f: [0.42, 0.07, 0.14], h: { r: [0.2, 0.02, 0.18] } }], ed: [-0.2, -1, 0.5], hl: ['back', 'uarm'], props: [['bar', 0], ['box', [-0.02, 0.22], [0.4, 0.44, 0.4]]] },
   pullup: { k: [{ p: [0, 1.12], t: 0, f: [-0.12, 0.3, 0.07], h: { w: [0.03, 2.15, 0.27] } }, { p: [-0.07, 1.5], t: -6, f: [-0.14, 0.68, 0.07], h: { w: [0.03, 2.15, 0.27] } }], ed: [0, -1, 0.6], hl: ['back', 'uarm'], props: [['rail', [0.03, 2.15]]] },
-  snowangel: { k: [{ p: [0, 0.12], t: 88, f: [-0.86, 0.09, 0.1], kd: [0, -1], h: { r: [-0.53, 0.04, 0.05] } }, { p: [0, 0.12], t: 84, f: [-0.86, 0.09, 0.1], kd: [0, -1], h: { r: [-0.02, 0.06, 0.53] } }, { p: [0, 0.12], t: 84, f: [-0.86, 0.09, 0.1], kd: [0, -1], h: { r: [0.42, 0.06, 0.3] } }], hd: -10, ed: [0, 0.3, 1], hl: ['back', 'shoulder'], high: 1 },
+  snowangel: { k: [{ p: [0, 0.12], t: 88, f: [-0.875, 0.09, 0.1], kd: [0, -1], h: { r: [-0.53, 0.04, 0.05] } }, { p: [0, 0.12], t: 84, f: [-0.875, 0.09, 0.1], kd: [0, -1], h: { r: [-0.02, 0.06, 0.53] } }, { p: [0, 0.12], t: 84, f: [-0.875, 0.09, 0.1], kd: [0, -1], h: { r: [0.42, 0.06, 0.3] } }], hd: -10, ed: [0, 0.3, 1], hl: ['back', 'shoulder'], high: 1 },
   deadbug: { k: [{ ...SUPINE, f: [[0.44, 0.56, 0.1], [0.44, 0.56, 0.1]], h: { r: [0, 0.54, 0] } }, { ...SUPINE, f: [[0.84, 0.2, 0.1], [0.44, 0.56, 0.1]], h: [{ r: [0, 0.54, 0] }, { r: [-0.5, 0.12, 0] }] }, { ...SUPINE, f: [[0.44, 0.56, 0.1], [0.44, 0.56, 0.1]], h: { r: [0, 0.54, 0] } }, { ...SUPINE, f: [[0.44, 0.56, 0.1], [0.84, 0.2, 0.1]], h: [{ r: [-0.5, 0.12, 0] }, { r: [0, 0.54, 0] }] }], loop: 1, sec: 6, hl: ['core'] },
   birddog: { k: [QUAD, { ...QUAD, f: [[-0.42, 0.07, 0.1], [-0.84, 0.56, 0.1]], h: [{ r: [0.52, 0.08, 0] }, { w: [0.52, 0.05, 0.19] }] }, QUAD, { ...QUAD, f: [[-0.84, 0.56, 0.1], [-0.42, 0.07, 0.1]], h: [{ w: [0.52, 0.05, 0.19] }, { r: [0.52, 0.08, 0] }] }], loop: 1, sec: 6, hl: ['core', 'back', 'glute'] },
-  incplank: { k: [line(-0.85, 0.12, 0.82, { h: { w: [0.52, 0.54, 0.16] } }), line(-0.85, 0.12, 0.84, { h: { w: [0.52, 0.54, 0.16] } })], ed: [-0.2, -1, 0.2], sec: 4, hl: ['core'], props: [['box', [0.45, 0.25], [0.5, 0.5, 0.8]]] },
-  plank: { k: [line(-0.86, 0.12, 0.37, { h: { w: [0.7, 0.05, 0.14] } }), line(-0.86, 0.12, 0.39, { h: { w: [0.7, 0.05, 0.14] } })], ed: [-0.2, -1, 0.1], sec: 4, hl: ['core'] },
-  sideplank: { k: [line(-0.86, 0.14, 0.44, { tw: 90, f: [[-0.86, 0.14, 0.03], [-0.86, 0.09, -0.02]], kd: [0, 0, 1], h: [{ r: [-0.02, 0.54, 0] }, { w: [0.46, 0.05, -0.27] }], hd: 0 }), line(-0.86, 0.14, 0.48, { tw: 90, f: [[-0.86, 0.14, 0.03], [-0.86, 0.09, -0.02]], kd: [0, 0, 1], h: [{ r: [-0.02, 0.54, 0] }, { w: [0.46, 0.05, -0.27] }], hd: 0 })], ed: [0, -1, 0], sec: 4, hl: ['core'] },
+  incplank: { k: [forearms(-0.85, 0.54, 0), forearms(-0.85, 0.54, 0.012)], sec: 4, hl: ['core'], props: [['box', [0.45, 0.25], [0.56, 0.5, 0.8]]] },
+  plank: { k: [forearms(-0.86, 0.045, 0), forearms(-0.86, 0.045, 0.012)], sec: 4, hl: ['core'] },
+  sideplank: { k: [onside(0), onside(0.015)], sec: 4, hl: ['core'], side: 1, view: 0.55 },
   curl: { k: [{ ...STAND, h: { r: [0.05, -0.54, 0.03] } }, { ...STAND, h: { r: [0.28, -0.3, 0.03] } }, { ...STAND, h: { r: [0.15, -0.06, 0.02] } }], ed: [-0.6, -0.6, 0.1], hl: ['uarm'], props: [['db', 'z']] },
   triceps: { k: [{ ...STAND, h: { r: [0.02, 0.55, -0.15] } }, { ...STAND, h: { r: [-0.17, 0.4, -0.15] } }, { ...STAND, h: { r: [-0.2, 0.14, -0.15] } }], ed: [0.5, 1, 0.1], hl: ['uarm'], props: [['dbv']] },
-  calf: { k: [STAND, { ...STAND, p: [0.03, 1.02], f: [0.03, 0.16, 0.11] }], hl: ['calf'] },
+  calf: { k: [STAND, { ...STAND, p: [0.03, 1.033], f: [0.03, 0.16, 0.11] }], hl: ['calf'] },
   march: { fn: march, sec: 1.5, hl: LEG }, jack: { fn: jack, sec: 2.4, hl: ['shoulder', 'thigh'] },
-  walk: { fn: gait({ stride: 0.24, lift: 0.1, y: 0.93, bob: 0.012, t: 2, arm: 0.2 }), sec: 1.25, hl: ['thigh', 'calf'] },
-  brisk: { fn: gait({ stride: 0.3, lift: 0.12, y: 0.91, bob: 0.015, t: 6, bent: 1 }), sec: 0.95, hl: ['thigh', 'calf'] },
-  run: { fn: gait({ stride: 0.33, lift: 0.36, y: 0.92, bob: 0.03, t: 9, bent: 1, back: 1 }), sec: 0.78, hl: ['thigh', 'calf', 'glute'] },
-  fastrun: { fn: gait({ stride: 0.42, lift: 0.48, y: 0.92, bob: 0.04, t: 13, bent: 1, back: 1 }), sec: 0.62, hl: ['thigh', 'calf', 'glute'] },
+  walk: { fn: gait({ stride: 0.24, lift: 0.1, y: 0.924, bob: -0.02, t: 2, arm: 0.2 }), sec: 1.25, hl: ['thigh', 'calf'] },
+  brisk: { fn: gait({ stride: 0.29, lift: 0.11, y: 0.92, bob: -0.022, t: 5, bent: 1 }), sec: 0.95, hl: ['thigh', 'calf'] },
+  run: { fn: runner({ land: 0.17, push: 0.36, lift: 0.3, bob: 0.03, t: 7 }), sec: 0.78, hl: ['thigh', 'calf', 'glute'] },
+  fastrun: { fn: runner({ land: 0.22, push: 0.44, lift: 0.42, bob: 0.038, t: 10 }), sec: 0.66, hl: ['thigh', 'calf', 'glute'] },
   bike: { fn: bike, sec: 1.1, hl: ['thigh', 'calf'], props: [['bike']] },
-  treadwalk: { fn: gait({ stride: 0.26, lift: 0.1, y: 0.92, bob: 0.012, t: 4, arm: 0.2 }), sec: 1.15, hl: ['thigh', 'calf', 'glute'], props: [['treadmill']] },
-  treadrun: { fn: gait({ stride: 0.3, lift: 0.32, y: 0.92, bob: 0.025, t: 8, bent: 1, back: 1 }), sec: 0.82, hl: ['thigh', 'calf', 'glute'], props: [['treadmill']] },
+  treadwalk: { fn: gait({ stride: 0.25, lift: 0.1, y: 0.922, bob: -0.02, t: 3, arm: 0.2 }), sec: 1.15, hl: ['thigh', 'calf', 'glute'], props: [['treadmill']] },
+  treadrun: { fn: runner({ land: 0.16, push: 0.33, lift: 0.27, bob: 0.026, t: 6 }), sec: 0.8, hl: ['thigh', 'calf', 'glute'], props: [['treadmill']] },
   elliptical: { fn: glide, sec: 1.5, hl: ['thigh', 'glute', 'uarm'], props: [['glider']] },
   rower: { k: [{ p: [0.26, 0.42], t: 26, f: [0.72, 0.36, 0.09], h: { w: [0.78, 0.72, 0.06] } }, { p: [-0.1, 0.42], t: -14, f: [0.72, 0.36, 0.09], h: { r: [0.16, -0.26, -0.1] } }], kd: [0, 1], ed: [-1, -0.2, 0.3], sec: 2.6, hl: ['back', 'thigh', 'uarm'], props: [['rower']] },
   legpress: { k: [{ p: [-0.12, 0.46], t: -48, f: [0.42, 0.74, 0.12], h: { w: [-0.05, 0.42, 0.26] } }, { p: [-0.12, 0.46], t: -48, f: [0.55, 0.92, 0.12], h: { w: [-0.05, 0.42, 0.26] } }], kd: [-0.5, 1, 0.1], hl: LEG, props: [['sled']] },
-  kbdeadlift: { k: [{ ...STAND, f: [0, 0.07, 0.17], h: { r: [0.1, -0.52, -0.15] } }, { p: [-0.28, 0.62], t: 54, f: [0, 0.07, 0.17], h: { w: [0.1, 0.36, 0.04] }, hd: -20, kd: [1, 0, 0.3] }], hl: ['thigh', 'glute', 'back'], props: [['kb']] },
+  kbdeadlift: { k: [{ ...STAND, f: [0, 0.07, 0.17], h: { r: [0.1, -0.52, -0.15] } }, { p: [-0.32, 0.55], t: 60, f: [0, 0.07, 0.17], h: { w: [0.11, 0.24, 0.05] }, hd: -20, kd: [1, 0, 0.3] }], hl: ['thigh', 'glute', 'back'], props: [['kb']] },
   swing: { k: [{ p: [-0.3, 0.76], t: 62, f: [0, 0.07, 0.17], h: { r: [-0.34, -0.42, -0.15] }, hd: -20, kd: [1, 0, 0.2] }, { ...STAND, f: [0, 0.07, 0.17], h: { r: [0.54, -0.04, -0.15] } }], sec: 1.9, hl: ['thigh', 'glute'], props: [['kb']] },
-  barrow: { k: [{ p: [-0.27, 0.84], t: 64, f: [0, 0.07, 0.12], h: { r: [0, -0.52, 0.02] }, hd: -10 }, { p: [-0.27, 0.84], t: 64, f: [0, 0.07, 0.12], h: { r: [-0.16, -0.22, 0.04] }, hd: -10 }], ed: [-0.5, 0.8, 0.5], hl: ['back', 'uarm'], props: [['bar', 1]] },
+  barrow: { k: [{ p: [-0.27, 0.84], t: 64, f: [0, 0.07, 0.12], h: { r: [0, -0.52, 0.02] }, hd: -10 }, { p: [-0.27, 0.84], t: 64, f: [0, 0.07, 0.12], h: { r: [-0.16, -0.22, 0.04] }, hd: -10 }], ed: [-1, 0.7, 0.28], hl: ['back', 'uarm'], props: [['bar', 1]] },
   barbench: { k: [{ ...SUPINE, p: [0, 0.57], f: [0.5, 0.07, 0.22], h: { w: [-0.4, 0.8, 0.32] } }, { ...SUPINE, p: [0, 0.57], f: [0.5, 0.07, 0.22], h: { w: [-0.48, 1.1, 0.3] } }], ed: [0.4, -1, 0.8], hl: ['chest', 'uarm'], props: [['bar', 1], ['box', [-0.38, 0.4], [1.05, 0.1, 0.32]], ['box', [-0.75, 0.18], [0.08, 0.36, 0.3]], ['box', [0, 0.18], [0.08, 0.36, 0.3]]] },
   lateral: { k: [STAND, { ...STAND, h: { r: [0.06, -0.36, 0.4] } }, { ...STAND, h: { r: [0.06, -0.02, 0.54] } }], ed: [-0.5, 0, 0.3], hl: ['shoulder'], props: [['db', 'z']], front: 1 },
   catcow: { k: [{ ...QUAD, arch: -0.09, hd: -45 }, { ...QUAD, arch: 0.1, hd: 40 }], sec: 5, hl: ['back', 'core'] },
-  child: { k: [QUAD, { p: [-0.36, 0.27], t: 103, f: [-0.44, 0.07, 0.12], kd: [0.5, -1, 0.4], h: { w: [0.6, 0.05, 0.19] }, hd: 10 }], ed: [-1, 0, 0.3], sec: 6, hl: ['back'] },
+  child: { k: [QUAD, { p: [-0.36, 0.3], t: 106, f: [-0.44, 0.07, 0.12], kd: [0.5, -1, 0.4], h: { w: [0.6, 0.05, 0.19] }, hd: -14 }], ed: [-1, 0, 0.3], sec: 6, hl: ['back'] },
   hipflexor: { k: [{ p: [0, 0.56], t: 0, f: [[0.42, 0.07, 0.1], [-0.44, 0.09, 0.1]], h: { w: [0.36, 0.56, 0.08] } }, { p: [0.14, 0.5], t: -4, f: [[0.42, 0.07, 0.1], [-0.44, 0.09, 0.1]], h: { w: [0.4, 0.55, 0.08] } }], kd: [[1, 0.6], [0.2, -1]], ed: [-1, -0.2, 0.4], sec: 5, hl: ['thigh', 'glute'] },
   hamstring: { k: [{ ...SIT, h: { w: [0.3, 0.2, 0.12] } }, { ...SIT, t: 48, h: { w: [0.74, 0.2, 0.12] }, hd: 15 }], ed: [-0.6, 0, 0.7], sec: 5, hl: ['thigh', 'back'] },
-  stretch: { k: [{ ...STAND, h: { r: [0.04, 0.54, 0.02] } }, { p: [-0.14, 0.9], t: 60, f: [0, 0.07, 0.11], h: { r: [0.3, -0.4, 0] } }, { p: [-0.22, 0.88], t: 112, f: [0, 0.07, 0.11], h: { r: [0.06, -0.5, -0.02] }, hd: 20 }], sec: 7, hl: ['back', 'thigh'] },
+  stretch: { k: [{ ...STAND, h: { r: [0.04, 0.54, 0.02] } }, { p: [-0.05, 0.935], t: 22, f: [0, 0.07, 0.11], h: { r: [0.52, 0.1, 0] } }, { p: [-0.15, 0.9], t: 64, f: [0, 0.07, 0.11], h: { r: [0.34, -0.41, 0] } }, { p: [-0.22, 0.88], t: 112, f: [0, 0.07, 0.11], h: { r: [0.06, -0.5, -0.02] }, hd: 20 }], sec: 7, hl: ['back', 'thigh'] },
 };
 
 const ease = (x) => x * x * (3 - 2 * x);
