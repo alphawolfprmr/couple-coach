@@ -338,7 +338,7 @@ test('practice chat answers as a made-up beginner and leaves no trace', async ()
 });
 test('Coach saves a whole recipe, any part of it can be logged, and it never pretends', async () => {
   const F = await import('../shared/foods.js'); const { a } = await couple(); const r = await a('POST', 'coach/chat', { text: 'Save my honey lime rice as a meal: 4 cups rice, honey, lime' }); const ms = r.msg.do.meal_save; assert.equal(ms.name, 'Honey Lime Rice'); assert.equal(ms.m, 'l'); assert.equal(ms.items.length, 3); assert.equal(ms.items[0].amt, '4 cups cooked');
-  await a('PUT', 'save/meals', { doc: [{ ...ms, id: 'r1', k: 0.25 }] }); const m = (await a('GET', 'state')).meals[0]; assert.equal(m.k, 0.25); const q = F.mealSum({ items: m.items.map((e) => F.scaled(e, m.k)) }); assert.equal(q.cal, 205 + 32 + 4); assert.equal(F.scaled(m.items[0], 0.25).amt, '¼ × 4 cups cooked'); assert.equal(F.scaled({ name: 'x', cal: 100, p: 0, c: 0, f: 0 }, 0.25).amt, '¼ of it'); assert.deepEqual([0.333, 1.5, 0.2, 2].map(F.part), ['⅓', '1½', '0.2', '2']);
+  await a('PUT', 'save/meals', { doc: [{ ...ms, id: 'r1', k: 0.25 }] }); const m = (await a('GET', 'state')).meals[0]; assert.equal(m.k, 0.25); const q = F.mealSum({ items: m.items.map((e) => F.scaled(e, m.k)) }); assert.equal(q.cal, 205 + 32 + 4); assert.equal(F.scaled(m.items[0], 0.25).amt, '1 cup cooked'); assert.equal(F.scaled({ name: 'x', cal: 100, p: 0, c: 0, f: 0 }, 0.25).amt, '¼ of it'); assert.deepEqual([0.333, 1.5, 0.2, 2].map(F.part), ['⅓', '1½', '0.2', '2']);
   const lie = await a('POST', 'coach/chat', { text: 'pretend: save my honey lime rice meal' }); assert.equal(lie.msg.do, undefined); assert.match(lie.msg.text, /don’t see it in your meals/); const f = F.asFood({ cal: 1000, p: 20, c: 200, f: 4 }); assert.equal(F.entryOf({ name: 'Rice', brand: '', ...f }, 0.25, F.units(f)[0]).cal, 250);
 });
 test('something added today is findable however long the food list is', async () => {
@@ -391,4 +391,11 @@ test('a pasted table is copied cell by cell', async () => {
   assert.deepEqual(readPlanText(csv.replace(/"(\d),(\d+)"/g, '$1,$2'), T).days.map((d) => d.fuel.calories), [2100, 2450, 3050], 'quotes lost along the way');
   const wd = readPlanText('| Day | Workout | Miles |\n|---|---|---|\n| Monday | Rest | 0 |\n| Wednesday | Tempo | 5 |\n| Saturday | Long run | 9.5 |', T); assert.deepEqual(wd.days.map((d) => [d.date, milesOf(d)]), [['2026-12-28', 0], ['2026-12-30', 5], ['2027-01-02', 9.5]]);
   assert.equal(readPlanText('I had eggs, toast, and coffee. Then I ran 3 miles, slept, and worked.', T).days.length, 0);
+});
+test('an amount that was only written down can be changed', async () => {
+  const F = await import('../shared/foods.js'); const e = (amt, cal = 328) => ({ name: 'x', cal, p: 61, c: 0, f: 7, amt }); const r = (t) => { const x = F.fromAmt(e(t)); return x && [x.n, x.k]; };
+  const oz = F.fromAmt(e('7 oz')); assert.deepEqual([oz.n, oz.k], [7, 'oz']); assert.deepEqual(F.portionOf(oz.per, 7 * 28.35), { cal: 328, p: 61, c: 0, f: 7 }); assert.deepEqual(F.portionOf(oz.per, 8 * 28.35), { cal: 375, p: 69.7, c: 0, f: 8 });
+  assert.deepEqual([r('7oz'), r('About 7 ounces cooked'), r('200 g'), r('1 lb'), r('½ × 7 oz'), r('2 large eggs'), r('1 1/2 cups cooked'), r('1½ cups'), r('12 fl oz'), r('1 medium (118 g)'), r('3 slices')], [[7, 'oz'], [7, 'oz'], [200, 'g'], [16, 'oz'], [3.5, 'oz'], [2, 'large eggs'], [1.5, 'cups cooked'], [1.5, 'cups'], [12, 'fl oz'], [1, 'medium'], [3, 'slices']]);
+  assert.deepEqual([r(''), r('½ of it'), r('some'), r('1 cup rice, 4 oz chicken'), r('2 eggs and toast'), r('4-6 oz')], [null, null, null, null, null, null]);
+  assert.equal(F.scaled(e('7 oz'), 0.5).amt, '3.5 oz'); assert.equal(F.scaled(e('1 egg', 70), 2).amt, '2 eggs'); assert.equal(F.scaled(e('1 large egg', 70), 3).amt, '3 large eggs'); assert.equal(F.scaled(e('2 eggs', 140), 1.5).amt, '3 eggs'); assert.equal(F.scaled(e('1 cup'), 1.5).amt, '1.5 cups'); assert.equal(F.scaled(e('2 large eggs'), 0.5).amt, '1 large egg');
 });
