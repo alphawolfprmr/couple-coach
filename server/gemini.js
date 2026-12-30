@@ -162,7 +162,7 @@ const PLAN_RULES = (me) => {
 
 const LONG_RULES = `They follow a long plan they brought with them, tied to real dates. It is theirs. Follow it, know what is coming, and coach them through it.
 - Never rewrite it or return "plan" unless they clearly ask to throw it away and start over.
-- To change a day in the next seven, use actions.workout. For anything bigger, such as several weeks, tell them they can bring in new weeks under Workouts, Bring in a plan.
+- To change a day in the next seven, use actions.workout. For anything bigger, such as several weeks, tell them they can bring in new weeks under Workouts, Bring in a plan, or paste the table to you here.
 - Runs in it stay in, even if something is on their careful list. If they report pain, say to stop and offer to change that day.
 `;
 const ASKED = (me) => { // what to do when they ask for something themselves

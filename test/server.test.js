@@ -383,3 +383,12 @@ test('no demo jumps, sinks through the floor or stretches a limb', async () => {
   const { POSES, frame } = await import('../src/poses.js'); const J = (o) => [o.p, o.head, ...o.sides.flatMap((s) => [s.hand, s.foot, s.knee, s.elbow])]; const gap = (a, b) => Math.hypot(...a.map((x, i) => x - b[i]));
   for (const [n, A] of Object.entries(POSES)) { const N = 200; let was = J(frame(A, (N - 1) / N)); for (let i = 0; i < N; i++) { const o = frame(A, i / N), now = J(o); now.forEach((x, k) => { assert.ok(gap(x, was[k]) < 0.085, `${n} jumps at ${i}, joint ${k}: ${gap(x, was[k]).toFixed(3)}`); assert.ok(x[1] > -0.01, `${n} under the floor`); }); for (const s of o.sides) assert.ok(Math.abs(gap(s.hip, s.knee) - 0.44) < 0.002 && Math.abs(gap(s.knee, s.foot) - 0.44) < 0.002, `${n} leg length`); was = now; } }
 });
+test('a pasted table is copied cell by cell', async () => {
+  const { readPlanText, milesOf } = await import('../shared/race.js'); const T = '2026-12-30';
+  const csv = 'Here is my week:\nDate,Day,Planned Morning Session,Target Miles,Target Cal,Target P,Target C,Target F,Notes\n12/28,Mon,Total Rest Day (Mobility),0.0,"2,100",150,230,64,"Easy day, feet up"\n12/31,Thu,6.0 Mile Easy Run + Core Circuit (12 min),6.0,"2,450",155,300,70,1% grade (9:05–9:25/mi); relaxed\n1/2,Sat,12.0 Mile Long Run (Zone 2),12.0,"3,050",150,420,85,Bring water 3 times';
+  const r = readPlanText(csv, T); assert.ok(r.table); assert.deepEqual(r.days.map((d) => [d.date, milesOf(d)]), [['2026-12-28', 0], ['2026-12-31', 6], ['2027-01-02', 12]], 'the year turns over'); assert.deepEqual(r.days.map((d) => d.fuel), [{ calories: 2100, protein: 150, carbs: 230, fat: 64 }, { calories: 2450, protein: 155, carbs: 300, fat: 70 }, { calories: 3050, protein: 150, carbs: 420, fat: 85 }]);
+  assert.equal(r.days[1].ex[0].name, 'Easy Run'); assert.equal(r.days[1].ex[0].pace, '9:05–9:25/mi'); assert.equal(r.days[1].ex[1].mins, 12); assert.equal(r.days[2].ex[0].note, 'Bring water 3 times');
+  assert.deepEqual(readPlanText(csv.replace(/"(\d),(\d+)"/g, '$1,$2'), T).days.map((d) => d.fuel.calories), [2100, 2450, 3050], 'quotes lost along the way');
+  const wd = readPlanText('| Day | Workout | Miles |\n|---|---|---|\n| Monday | Rest | 0 |\n| Wednesday | Tempo | 5 |\n| Saturday | Long run | 9.5 |', T); assert.deepEqual(wd.days.map((d) => [d.date, milesOf(d)]), [['2026-12-28', 0], ['2026-12-30', 5], ['2027-01-02', 9.5]]);
+  assert.equal(readPlanText('I had eggs, toast, and coffee. Then I ran 3 miles, slept, and worked.', T).days.length, 0);
+});

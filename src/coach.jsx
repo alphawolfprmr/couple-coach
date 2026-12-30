@@ -4,6 +4,7 @@ import { Btn, Card, CoachMark, Dots, PlanDays, Sheet, Text, shrink } from './ui.
 import { Bubble, Composer } from './onboarding.jsx';
 import { addFood, mealNow } from './food.jsx';
 import { api, coachOn, dayFor, get, local, DEMO, save, set, targetsFor, toast, today, useStore } from './store.js';
+import { readPlanText } from '../shared/race.js';
 import { uid, dayMinutes } from '../shared/library.js';
 import { Weeks } from './month.jsx';
 import { adjust, buildWeeks, clampWeek, isOver, nextBlock } from '../shared/block.js';
@@ -63,6 +64,7 @@ export default function Coach() {
   useEffect(() => { if (!all.length) return; const l = lastSaid.current; if (l && !busy && all.at(-1)?.role !== 'me') l.scrollIntoView({ block: 'start' }); else end.current?.scrollIntoView({ block: 'end' }); }, [chat, busy, s.localChat]); // land on the start of a new reply, not the bottom of a long one
   async function send(text) {
     const prev = all.at(-1); if (prev?.plan && isoOf(prev.at) === today() && !data.plan?.long && AGREE.test(text.replace(/[.,!]/g, '').trim())) { loadPlan(prev.plan); return; }
+    { const r = photo ? null : readPlanText(text, today()); if (r && r.days.length > 2 && (r.table || r.days.filter((d) => !d.rest).length > 2) && !r.unsure) { set({ sheet: { kind: 'bring', text } }); return; } } // a schedule is copied exactly as written, never retold
     local.set('hi', 1); set({ saidHi: true }); const img = photo; const mine = { id: uid(), role: 'me', text, at: Date.now(), photo: !!img }; setPhoto(null);
     if (!on) { const st = get(); const b = builtIn(text, st); const done = carryOut(b.do); set((z) => ({ localChat: [...z.localChat, mine, { ...b, done, at: Date.now() + 1 }] })); return; }
     setBusy(true); setChat((c) => [...(c || []), mine]);
