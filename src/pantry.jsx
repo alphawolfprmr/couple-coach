@@ -1,0 +1,44 @@
+// Your foods: fill it from the kitchen, one barcode after another. Nothing here counts as eaten.
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, ChevronRight, Keyboard, ScanBarcode, Search } from 'lucide-react';
+import { Btn, Sheet, cx } from './ui.jsx';
+import { api, get, save, useStore } from './store.js';
+import { beep, unlock } from './sound.js';
+import { Finder, LabelSheet, useLens } from './find.jsx';
+import { MAX_OWN, amountText, bareCode, entryOf, fullCode, ownByCode, stock, usual } from '../shared/foods.js';
+
+const about = (x, hide) => { const u = usual(x), e = entryOf(x, u.n, u.unit); return [x.brand, amountText(u.n, u.unit, x), !hide && `${Math.round(e.cal).toLocaleString()} calories`].filter(Boolean).join(', '); };
+const FULL = `That’s ${MAX_OWN.toLocaleString()} foods, which is as many as I can keep. Delete a few you don’t use, then carry on.`;
+
+function Stock({ rows, setRows, onLabel, onEdit, onBack, close }) {
+  const { data } = useStore(); const hide = data.me.hideNumbers; const lens = useRef(); const [hand, setHand] = useState(false); const [t, setT] = useState(''); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const held = useRef({ code: '', at: 0 }); const live = useRef(true);
+  useEffect(() => { live.current = true; let w; const awake = () => { if (!document.hidden) navigator.wakeLock?.request('screen').then((l) => { if (live.current) w = l; else l.release(); }).catch(() => {}); }; awake(); document.addEventListener('visibilitychange', awake); return () => { live.current = false; document.removeEventListener('visibilitychange', awake); w?.release?.(); }; }, []);
+  const put = (r) => setRows((l) => [r, ...l.filter((x) => x.code !== r.code)]);
+  const look = async (raw) => {
+    const code = bareCode(fullCode(raw)); if (!code) return; const own = ownByCode(get().data.myFoods, code); if (own) { put({ code, id: own.id, is: rows.some((r) => r.code === code && r.is === 'new') ? 'new' : 'had' }); setMsg(`${own.name} is already in your foods.`); beep(); navigator.vibrate?.(30); return; }
+    if ((get().data.myFoods || []).length >= MAX_OWN) { setMsg(FULL); beep(false); return; }
+    setBusy(true); setMsg(''); try { const r = await api('POST', 'foods/code', { code: raw }); if (r.food) { const [list, f] = stock(get().data.myFoods, r.food, code); save.myfoods(list); if (live.current) { put({ code, id: f.id, is: 'new' }); beep(); navigator.vibrate?.(40); } } else if (live.current) { put({ code, raw, is: 'none' }); beep(false); navigator.vibrate?.([40, 60, 40]); } }
+    catch (e) { if (live.current) { put({ code, raw, is: 'later' }); setMsg(e.offline ? 'You’re offline, so I can’t look that up yet.' : e.message); beep(false); } } finally { if (live.current) setBusy(false); }
+  };
+  // The same package held in front of the camera is one scan, not twenty.
+  useLens(lens, !hand, async (raw) => { const h = held.current, again = raw === h.code && Date.now() - h.at < 2500; held.current = { code: raw, at: Date.now() }; if (!again) { await look(raw); held.current.at = Date.now(); } return !live.current; }, (m) => { setMsg(m); setHand(true); }, 0);
+  const food = (id) => (data.myFoods || []).find((f) => f.id === id); const shown = rows.filter((r) => !r.id || food(r.id)); const n = shown.filter((r) => r.is === 'new').length;
+  return <Sheet tall title="Scan your kitchen" onClose={close} onBack={onBack} foot={<Btn kind="main" className="w-full" onClick={onBack}>{n ? `Done, ${n} added` : 'Done'}</Btn>}><div className="space-y-3 pt-1">
+    {hand ? <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (t.length < 8) return; look(t); setT(''); }}><label className="block text-[15px] text-dusk-300">The numbers under the barcode<input inputMode="numeric" className="field mt-1.5 text-center text-xl tracking-widest" value={t} onChange={(e) => setT(e.target.value.replace(/\D/g, '').slice(0, 14))} /></label><div className="flex gap-2.5"><Btn onClick={() => { setMsg(''); setHand(false); }}>Use the camera</Btn><Btn type="submit" kind="main" className="flex-1" busy={busy} disabled={t.length < 8}>Add it</Btn></div></form>
+      : <><Finder lens={lens} busy={busy} className="aspect-[16/10]" /><div className="flex items-center justify-between gap-3"><p className="text-[15px] leading-snug text-dusk-200">Hold up one barcode after another.</p><Btn kind="bare" className="-mr-3 shrink-0" onClick={() => setHand(true)}><Keyboard size={18} />Type it</Btn></div></>}
+    <p role="status" className={cx('text-[15px] leading-relaxed text-amber-200', !msg && 'sr-only')}>{msg || (shown[0]?.id ? `${food(shown[0].id).name}, added` : '')}</p>
+    {shown.length > 0 && <div className="divide-y divide-edge">{shown.map((r) => { const f = r.id && food(r.id); return <div key={r.code} className="rise flex min-h-16 items-center gap-3 py-2">{f ? <button type="button" onClick={() => onEdit(f)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><span className={cx('grid size-8 shrink-0 place-items-center rounded-full', r.is === 'new' ? 'bg-mint text-dusk-950' : 'bg-soft text-dusk-300')}><Check size={18} strokeWidth={2.6} /></span><span className="min-w-0 flex-1"><span className="block text-[16px] font-medium leading-snug">{f.name}</span><span className="block text-[14px] leading-snug text-dusk-300">{r.is === 'had' ? 'Already in your foods' : about(f, hide)}</span></span><ChevronRight size={18} className="shrink-0 text-dusk-500" /></button>
+      : <><span className="min-w-0 flex-1"><span className="block text-[16px] font-medium leading-snug">{r.is === 'none' ? 'I don’t have this one' : 'Couldn’t look this up'}</span><span className="block text-[14px] tabular-nums text-dusk-300">Barcode ending {r.code.slice(-4)}</span></span><Btn className="shrink-0" disabled={busy} onClick={() => (r.is === 'none' ? onLabel(r.raw) : look(r.raw))}>{r.is === 'none' ? 'Add its label' : 'Try again'}</Btn></>}</div>; })}</div>}
+  </div></Sheet>;
+}
+export function PantrySheet({ close }) {
+  const { data } = useStore(); const all = data.myFoods || [], hide = data.me.hideNumbers; const [on, setOn] = useState(false); const [rows, setRows] = useState([]); const [label, setLabel] = useState(null); const [q, setQ] = useState(''); const [cut, setCut] = useState(30); const w = q.trim().toLowerCase().split(/\s+/).filter(Boolean); const list = w.length ? all.filter((f) => w.every((k) => `${f.brand} ${f.name}`.toLowerCase().includes(k))) : all; const full = all.length >= MAX_OWN;
+  if (label) return <LabelSheet {...label} close={close} onBack={() => setLabel(null)} onSaved={(x) => { if (label.code) { const code = bareCode(fullCode(label.code)); setRows((l) => [{ code, id: x.id, is: 'new' }, ...l.filter((r) => r.code !== code)]); } setLabel(null); }} />;
+  if (on) return <Stock rows={rows} setRows={setRows} onLabel={(code) => setLabel({ code })} onEdit={(from) => setLabel({ from })} onBack={() => setOn(false)} close={close} />;
+  return <Sheet tall title="Your foods" onClose={close}><div className="space-y-4 pt-1"><p className="text-[16px] leading-relaxed text-dusk-200">Add what’s in your kitchen now, and it’s ready when you log a meal. Nothing here counts as eaten.</p>
+    <div className="space-y-2.5"><Btn kind="main" className="!min-h-14 w-full text-[17px]" disabled={full} onClick={() => { unlock(); setOn(true); }}><ScanBarcode size={22} />Scan your kitchen</Btn><Btn className="w-full" disabled={full} onClick={() => setLabel({ name: '' })}>Add something without a barcode</Btn></div>{full && <p className="text-[15px] leading-relaxed text-amber-200">{FULL}</p>}
+    {all.length > 0 && <><div className="flex items-baseline justify-between gap-3"><h3 className="text-[17px] font-semibold">{all.length === 1 ? '1 food so far' : `${all.length.toLocaleString()} foods so far`}</h3></div>
+      {all.length > 8 && <div className="relative"><Search size={19} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-dusk-400" /><input type="search" className="field !pl-11" placeholder="Find one of yours" aria-label="Find one of your foods" value={q} onChange={(e) => { setQ(e.target.value); setCut(30); }} /></div>}
+      {list.length ? <div className="!mt-1 divide-y divide-edge">{list.slice(0, cut).map((f) => <button type="button" key={f.id} onClick={() => setLabel({ from: f })} className="flex min-h-16 w-full items-center gap-3 py-2.5 text-left"><span className="min-w-0 flex-1"><span className="block text-[16px] font-medium leading-snug">{f.name}</span><span className="block text-[14px] leading-snug text-dusk-300">{about(f, hide)}</span></span><ChevronRight size={18} className="shrink-0 text-dusk-500" /></button>)}</div> : <p className="text-[15px] text-dusk-300">Nothing of yours by that name.</p>}{list.length > cut && <Btn kind="bare" className="w-full" onClick={() => setCut(cut + 60)}>Show more</Btn>}</>}
+  </div></Sheet>;
+}

@@ -138,7 +138,7 @@ const APP = `THE APP YOU LIVE IN (when they ask how to do something, tell them e
 - Five tabs along the bottom: Today, Workouts, Coach (this chat), Food, Progress. The gear at the top of Today opens Settings.
 - Start workout, on Today: shows each move with a moving figure, keeps track of sets, times rests and suggests a weight. It does not count reps: they count those themselves and tap when the set is done. Inside it: This hurts, Make it easier, Make it harder, Swap this move. They can stop and come back the same day.
 - Need a change?, on Today: a 15-minute version, or do it another day. Workouts shows the week and all four weeks; tap a day to add, move or change things.
-- Food: tap the plus beside a meal to search, scan a barcode, take a photo, or pick something they usually have. Tapping a food or meal's name lets them type any amount, such as 0.25 of a batch. Progress: charts, weight and medals.
+- Food: tap the plus beside a meal to search, scan a barcode, take a photo, or pick something they usually have. Tapping a food or meal's name lets them type any amount, such as 0.25 of a batch. Your foods, further down the Food tab, is where they scan or add everything in their kitchen without logging it as eaten. Progress: charts, weight and medals.
 - Every week or so a check-in asks how it felt and shapes the weeks ahead. Settings has reminders (Messages), Apple Watch and Garmin, themes, what's shared with their partner, and a backup key.
 - Chats with you are private. Their partner can never see them.
 `;

@@ -167,3 +167,7 @@ When a new version is published, an open app moves to it by itself (`src/fresh.j
 ## The days ahead
 
 Under today's food targets, **See the days ahead** lists the next one or two weeks: each day's workout, calories, protein, carbs and fat (`src/ahead.jsx`). Tapping days adds them up for cooking ahead, and Coach can plan the prep. Coach is told the targets for the next 14 days.
+
+## Your foods
+
+**Food > Your foods** (`src/pantry.jsx`) fills the food list without logging anything. **Scan your kitchen** keeps the camera open and adds one barcode after another; unknown ones wait in the list with a button to add them from their label. Scanned foods show up in search, below what someone really eats, and in the partner's search while sharing is on. Up to 1,200 foods each.

@@ -183,7 +183,7 @@ test('the same run from two places counts once, and hourly checks reach Garmin',
   const id = [...store.map.keys()].find((k) => k.startsWith('garmin:')); await store.put(id, { ...(await store.get(id)), at: 1 }); await h.tick(new Date()); assert.ok((await store.get(id)).at > 1);
 });
 test('Android food arrives item by item, and corrections and deletions add up', async () => {
-  const { a } = await couple(); const { key } = await a('POST', 'sync-key'); const at = new Date().toISOString(); const send = (x) => a('POST', 'health-sync', { timestamp: at, app_version: '1.2.3', ...x }, { authorization: 'Bearer ' + key }); const food = async () => (await a('GET', 'state')).food; const N = (id, calories, protein_grams) => ({ start_time: at, end_time: at, calories, protein_grams, metadata: { id } });
+  const { a } = await couple(); const { key } = await a('POST', 'sync-key'); const at = `${day}T12:00:00.000Z`; const send = (x) => a('POST', 'health-sync', { timestamp: at, app_version: '1.2.3', ...x }, { authorization: 'Bearer ' + key }); const food = async () => (await a('GET', 'state')).food; const N = (id, calories, protein_grams) => ({ start_time: at, end_time: at, calories, protein_grams, metadata: { id } });
   await a('PUT', 'save/me', { doc: { tz: 'UTC' } }); await a('PUT', `save/food/${day}`, { doc: { entries: [{ id: 'e', name: 'Snack', cal: 100, p: 1, c: 1, f: 1 }] } }); await send({ nutrition: [N('1', 400, 20), N('2', 600, 30)] }); await send({ nutrition: [N('2', 650, 30)] }); await send({ nutrition: [N('2', 650, 30)] }); let f = (await food())[day]; assert.equal(f.base.cal, 1050); assert.equal(f.base.p, 50); assert.equal(f.entries.length, 1);
   await send({ deleted: [{ type: 'nutrition', id: '1' }] }); f = (await food())[day]; assert.equal(f.base.cal, 650); await send({ steps: [{ count: 10, start_time: at, end_time: at }] }); assert.equal((await food())[day].base.cal, 650);
 });
@@ -362,4 +362,11 @@ test('Coach knows the food targets for the coming days, not only today', async (
   const w = Object.fromEntries(P.DAYS.map((d) => [d, { ...rest, fuel: d === 'Sat' ? { ...t, calories: 3000, carbs: 375 } : t }])); const plan = { long: true, startedOn: '2026-12-28', base: t, weeks: [w, w, w], days: w, meta: [{}, {}, {}] };
   const s = context({ me, plan, today: '2026-12-29', logs: [], over: {} }); assert.match(s, /Sat 2027-01-02: 3000 kcal, 200g protein, 375g carbs/); assert.match(s, /Fri 2027-01-01: 2500 kcal/);
   assert.doesNotMatch(context({ me: { ...me, age: '16' }, plan, today: '2026-12-29', logs: [], over: {} }), /3000 kcal, 200g/, 'no numbers for someone who shouldn’t get them');
+});
+test('foods scanned in from the kitchen are kept, found and never counted as eaten', async () => {
+  const F = await import('../shared/foods.js'); const x = { id: 'u1', name: 'Creamy Peanut Butter', brand: 'Jif', code: '51500255162', u: 'g', per: { cal: 576, p: 21, c: 24, f: 48 }, sizes: [{ l: '2 tbsp', g: 33 }], src: 'USDA' };
+  const [one, f] = F.stock([], x, '051500255162'); assert.equal(one.length, 1); assert.equal(F.ownByCode(one, '0051500255162').id, f.id); assert.deepEqual(F.cleanOwn(one)[0], f, 'comes back from the server as it went');
+  const old = { ...F.ownFood({ name: 'Creamy Peanut Butter', brand: 'Jif', serving: '2 tbsp', size: 33, cal: 190, p: 7, c: 8, f: 16, o: 'mfp' }), n: 12 }; const [two, g] = F.stock([old], x); assert.equal(two.length, 1, 'joins the one from the old diary'); assert.equal(g.n, 12); assert.equal(g.code, '51500255162');
+  const data = { myFoods: [f, ...[1, 2, 3].map((i) => F.stock([], { ...x, name: `Can ${i}`, code: `7${i}` })[1]), { ...old, name: 'Daily oats', brand: '', n: 3, m: 'b' }], food: {}, meals: [], favs: [] }; const u = F.usuals(data, 'b'); assert.equal(u[0].name, 'Daily oats'); assert.equal(u.length, 5, 'all still findable'); assert.ok(u.slice(1).every((r) => !r.any && !r.here));
+  const { a } = await couple(); await a('PUT', 'save/myfoods', { doc: one }); const s = await a('GET', 'state'); assert.equal(s.myFoods[0].o, 'scan'); assert.deepEqual(s.foodDays || {}, {}, 'nothing in the diary');
 });
