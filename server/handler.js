@@ -320,7 +320,7 @@ export function createHandler({ store, env = {}, json = respond }) {
     return reply;
   }
   const localDay = (u, at = new Date()) => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: u.tz || 'America/New_York' }).format(at); } catch { return iso(at); } };
-  async function garmin(u, days, at) { const local = localDay(u, at); const r = await pull(store, env, u.id, local, days); if (r?.got) await takeIn(u.id, u, r.got, local, 'Garmin'); return r; }
+  async function garmin(u, days, at, now) { const local = localDay(u, at); const r = await pull(store, env, u.id, local, days, now); if (r?.got) await takeIn(u.id, u, r.got, local, 'Garmin'); return r; }
   // ---- the coach speaks first ----
   async function pushTo(id, msg) { const list = (await store.get('push:' + id)) || []; const keep_ = []; let n = 0; for (const s of list) { let ok = true; try { ok = await send(store, env, s, msg); if (ok) n++; } catch (e) { console.warn('push failed', String(e).slice(0, 200)); } if (ok) keep_.push(s); } if (keep_.length !== list.length) await store.put('push:' + id, keep_); return n; }
   async function tick(at = new Date()) { // runs every hour
@@ -422,7 +422,7 @@ export function createHandler({ store, env = {}, json = respond }) {
         return json({ ok: true, days: Object.keys(r.got.days).length, workouts: r.got.workouts.length });
       }
       if (path === 'garmin' && M === 'DELETE') { await store.del('garmin:' + me.id); return json({ ok: true }); }
-      if (path === 'garmin/pull' && M === 'POST') { const g = await store.get('garmin:' + me.id); if (!g || (!body.now && Date.now() - (g.at || 0) < 6e5)) return json({ ok: true, fresh: false }); if (body.now) await limit('pull:' + me.id, 10, 60); const r = await garmin(me, 3); return json({ ok: true, fresh: !!r?.got }); }
+      if (path === 'garmin/pull' && M === 'POST') { const g = await store.get('garmin:' + me.id); if (!g || (!body.now && Date.now() - (g.at || 0) < 18e4)) return json({ ok: true, fresh: false }); if (body.now) await limit('pull:' + me.id, 20, 60); const r = await garmin(me, 3, undefined, !!body.now); const d = localDay(me); return json({ ok: true, fresh: !!r?.got, err: r?.err || null, steps: r?.got?.days[d]?.steps || 0, workouts: (r?.got?.workouts || []).filter((w) => w.date === d).length }); }
       if (path === 'sign-out' && M === 'POST') { await store.del('sess:' + who.sid); return json({ ok: true }, 200, { 'set-cookie': 'coach=; Path=/; HttpOnly; Max-Age=0' }); }
       if (path === 'reset' && M === 'POST') {
         await wipe(me);

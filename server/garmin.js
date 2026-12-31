@@ -5,8 +5,8 @@ import { addDays } from '../shared/planner.js';
 const HOST = 'https://personal.connectapi.garmin.com'; const HOUR = 36e5;
 const expOf = (jwt) => { try { return JSON.parse(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp * 1000 || 0; } catch { return 0; } };
 class Refused extends Error { constructor(why, wait) { super(why); this.why = why; this.wait = wait; } }
-export async function pull(store, env, uid, local, days = 3) { // days ≤ 28, the most Garmin allows for steps
-  const id = 'garmin:' + uid; const g = await store.get(id); if (!g) return null; if (g.wait > Date.now()) return { err: g.err || null, got: null };
+export async function pull(store, env, uid, local, days = 3, now = false) { // days ≤ 28, the most Garmin allows for steps
+  const id = 'garmin:' + uid; const g = await store.get(id); if (!g) return null; if (g.wait > Date.now() && !(now && g.err !== 'busy')) return { err: g.err || null, got: null };
   const go = async (path, headers, method = 'GET') => { let r; try { r = await (env.garminFetch || fetch)((env.GARMIN_BASE || HOST) + path, { method, headers, signal: AbortSignal.timeout(20000) }); } catch { throw new Refused('down'); } if (r.status === 401 || r.status === 403) throw new Refused('key'); if (r.status === 429) throw new Refused('busy', Math.min(6 * HOUR, Math.max(HOUR, (parseInt(r.headers.get('retry-after'), 10) || 0) * 1000))); if (!r.ok) throw new Refused('down'); return r; };
   const token = async () => { const t = (await (await go('/personalapitoken-service/personal-api/personal-api-key/token', { authorization: `ApiKey ${g.key}` }, 'POST')).text()).trim(); let v = t; try { const j = JSON.parse(t); v = typeof j === 'string' ? j : j.access_token || j.accessToken || j.token || ''; } catch { /* Garmin sends the bare token */ } if (!v) throw new Refused('down'); g.tok = v; g.exp = expOf(v) || Date.now() + 20 * HOUR; };
   try {
