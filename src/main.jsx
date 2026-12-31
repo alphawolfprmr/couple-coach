@@ -47,13 +47,13 @@ function App() {
   useEffect(() => { const go = (g) => { if (['today', 'coach', 'week'].includes(g)) set({ tab: g }); }; if (/^#(today|coach|week)$/.test(location.hash)) { go(location.hash.slice(1)); history.replaceState(null, '', '/'); } navigator.serviceWorker?.addEventListener?.('message', (e) => go(e.data?.go)); boot(); let day = today(); const wake = () => { if (document.hidden) return; if (today() !== day) { day = today(); tick((n) => n + 1); } if (['app'].includes(useStoreNow().phase)) refresh(); }; document.addEventListener('visibilitychange', wake); window.addEventListener('online', wake); const i = setInterval(wake, 90000); return () => { document.removeEventListener('visibilitychange', wake); window.removeEventListener('online', wake); clearInterval(i); }; }, []);
   useEffect(() => (DEMO || !import.meta.env.PROD ? undefined : keepFresh()), []);
   setUnits({ runs: s.data?.me?.runIn || null, pace: myPace(s.data?.move) }); // before anything below is drawn
+  useEffect(() => { if (s.phase === 'loading') return; const b = document.getElementById('boot'); if (!b) return; const i = setTimeout(() => { b.classList.add('gone'); setTimeout(() => b.remove(), 300); }, Math.max(0, 600 - performance.now())); /* long enough to be seen, never a flicker */ return () => clearTimeout(i); }, [s.phase === 'loading']); // the opening screen lifts as soon as there is something behind it
   const theme = s.phase === 'app' ? s.data?.me.theme || 'dark plum' : null; useEffect(() => { if (theme) wear(theme); }, [theme]);
   useEffect(() => { window.scrollTo(0, 0); }, [s.tab]); useBack(() => set({ tab: 'today' }), s.phase === 'app' && s.tab !== 'today' && !s.sheet && !s.player);
   useEffect(() => { if (s.phase === 'app' && !s.sheet && !s.player) { const r = keepSafe(); if (r) set({ kept: r }); } }, [s.phase, !!s.sheet, !!s.player, s.data?.me.limits]);
   useEffect(() => { if (s.phase === 'app' && !s.sheet && !s.player) checkMedals(); }, [s.phase, !!s.sheet, !!s.player, s.data?.logs, s.data?.foodDays]);
   const Tab = { today: Today, week: Week, coach: Coach, food: FoodTab, progress: Progress, settings: Settings }[s.tab];
   return <>
-    {s.phase === 'loading' && <div className="grid min-h-dvh place-items-center text-dusk-500"><Dots /></div>}
     {s.phase === 'offline' && <div className="mx-auto grid min-h-dvh max-w-[480px] content-center gap-4 px-6 text-center"><WifiOff size={30} className="mx-auto text-dusk-500" /><h1 className="text-2xl font-bold">Can’t reach Coach</h1><p className="text-[16px] text-dusk-400">Check your connection and try again. The first setup needs to be online.</p><Btn kind="main" onClick={() => { set({ phase: 'loading' }); boot(); }}>Try again</Btn></div>}
     {s.phase === 'signin' && <SignIn />}
     {s.phase === 'onboard' && <Onboarding />}

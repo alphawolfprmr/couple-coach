@@ -179,3 +179,7 @@ Under today's food targets, **See the days ahead** lists the next one or two wee
 - **Uploads** (`shared/race.js`): tables with headings such as Target miles, Pace, Calories or Protein over plain numbers are read by column.
 - **Big screens**: from 1024 px wide there is a side menu, two columns and centered pop-ups. Phones are unchanged.
 - **Demos** (`src/poses.js`): after changing one, run `tools/thumbs.py` so the small pictures match.
+
+## The opening screen
+
+Coach and the name show from the first moment until the app is ready (`#boot` in `index.html`, styles under "opening" in `src/app.css`). `tools/splash.py` redraws the pictures: the one in the page, the one Android centers on its own screen, and one for each iPhone size.
