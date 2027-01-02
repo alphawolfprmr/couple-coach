@@ -12,6 +12,7 @@ import { MealSheet } from './meals.jsx';
 import { MoveSheet } from './mfp.jsx';
 import { KeySheet } from './find.jsx';
 import { AheadSheet } from './ahead.jsx'; import { CalendarSheet } from './calendar.jsx'; import { setUnits } from '../shared/library.js';
+import { ExtrasSheet } from './extras.jsx';
 import { PantrySheet } from './pantry.jsx';
 import FoodTab, { EntrySheet } from './foodtab.jsx';
 import { BringSheet } from './bring.jsx';
@@ -36,7 +37,7 @@ const HUBS = ['help', 'apps', 'gameplan', 'sync', 'routine', 'food', 'calendar',
 function Sheets() {
   const sh = useStore((s) => s.sheet); const past = useRef({ now: null, up: [] }); const h = past.current;
   if (sh !== h.now) { if (!sh) h.up = []; else if (h.up.at(-1) === sh) h.up = h.up.slice(0, -1); else h.up = h.now && HUBS.includes(h.now.kind) && h.now.kind !== sh.kind ? [...h.up, h.now] : []; h.now = sh; }
-  const up = h.up.at(-1); if (!sh) return null; const close = () => set({ sheet: null }); const M = { ahead: AheadSheet, calendar: CalendarSheet, pantry: PantrySheet, food: Food, entry: EntrySheet, meal: MealSheet, move: MoveSheet, foodkey: KeySheet, ex: ExSheet, weigh: Weigh, steps: Steps, hurt: Hurt, hello: Hello, sound: SoundSheet, gameplan: GamePlan, sources: Sources, watch: WatchSheet, garmin: GarminSheet, routine: RoutineSheet, recap: RecapSheet, count: CountSheet, bring: BringSheet, fix: FixSheet, paidsync: PaidSheet, checkin: CheckIn, add: AddSheet, day: DaySheet, about: About, privacy: Privacy, theme: ThemeSheet, practice: PracticeSheet, apps: Apps, help: Help, targets: Targets, memory: Memory, invite: Invite, install: Install, device: Device, sync: MfpSheet, rebuild: Rebuild }[sh.kind];
+  const up = h.up.at(-1); if (!sh) return null; const close = () => set({ sheet: null }); const M = { ahead: AheadSheet, extras: ExtrasSheet, calendar: CalendarSheet, pantry: PantrySheet, food: Food, entry: EntrySheet, meal: MealSheet, move: MoveSheet, foodkey: KeySheet, ex: ExSheet, weigh: Weigh, steps: Steps, hurt: Hurt, hello: Hello, sound: SoundSheet, gameplan: GamePlan, sources: Sources, watch: WatchSheet, garmin: GarminSheet, routine: RoutineSheet, recap: RecapSheet, count: CountSheet, bring: BringSheet, fix: FixSheet, paidsync: PaidSheet, checkin: CheckIn, add: AddSheet, day: DaySheet, about: About, privacy: Privacy, theme: ThemeSheet, practice: PracticeSheet, apps: Apps, help: Help, targets: Targets, memory: Memory, invite: Invite, install: Install, device: Device, sync: MfpSheet, rebuild: Rebuild }[sh.kind];
   if (sh.kind === 'install' && sh.first && (installed() || DEMO)) return null;
   return <BackTo.Provider value={up ? () => set({ sheet: up }) : null}>{M ? <M key={sh.kind} {...sh} close={close} /> : <Confirm kind={sh.kind} close={close} />}</BackTo.Provider>;
 }

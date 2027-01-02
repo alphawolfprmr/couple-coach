@@ -9,13 +9,14 @@ import { Coachy } from './clay.jsx';
 import { burst, buzz, useCount } from './joy.js';
 import { uid } from '../shared/library.js';
 import { foodTotals, fromIso } from '../shared/planner.js';
+import { timesX } from '../shared/extras.js';
 
 export const MEALS = [['b', 'Breakfast'], ['l', 'Lunch'], ['d', 'Dinner'], ['s', 'Snacks']];
 // Each meal has its own color, wherever it shows up. Written out in full so the styles get built.
 export const HUE = { b: ['bg-morning', 'text-morning'], l: ['bg-cardio', 'text-cardio'], d: ['bg-stretch', 'text-stretch'], s: ['bg-bite', 'text-bite'], '': ['bg-paper', 'text-dusk-300'] };
 export const mealNow = (h = new Date().getHours()) => (h >= 3 && h < 11 ? 'b' : h >= 11 && h < 15 ? 'l' : h >= 17 && h < 21 ? 'd' : 's');
 export const foodOn = (data, date) => data.food?.[date] || { entries: [], base: null };
-export const addFood = (data, items, date = today(), m = mealNow()) => { const f = foodOn(data, date); save.food(date, { ...f, entries: [...f.entries, ...items.map((e) => ({ id: uid(), name: e.name, cal: e.cal, p: e.p, c: e.c, f: e.f, m, ...(e.amt ? { amt: e.amt } : {}), ...(e.food ? { food: e.food } : {}) }))] }); };
+export const addFood = (data, items, date = today(), m = mealNow()) => { const f = foodOn(data, date); save.food(date, { ...f, entries: [...f.entries, ...items.map((e) => ({ id: uid(), name: e.name, cal: e.cal, p: e.p, c: e.c, f: e.f, m, ...(e.x ? { x: e.x } : {}), ...(e.amt ? { amt: e.amt } : {}), ...(e.food ? { food: e.food } : {}) }))] }); };
 export const line = (m) => (m.amt ? `${m.amt}. ` : '') + `${Number(m.cal).toLocaleString()} cal, ${m.p} g protein, ${m.c} g carbs, ${m.f} g fat`;
 const short = (n) => n.split(',')[0].slice(0, 40);
 const N = [['cal', 'Calories'], ['p', 'Protein (g)'], ['c', 'Carbs (g)'], ['f', 'Fat (g)']];
@@ -39,7 +40,7 @@ export default function FoodSheet({ close, date = today(), meal, image, mode: mo
   const undo = () => { const l = log.at(-1); if (!l) return; save.food(date, l.f); setLog(log.slice(0, -1)); };
   const [naming, setNaming] = useState(false); const tidy = async () => { setNaming(true); try { const l = unnamed(data.meals), done = new Map((await nameMeals(l)).map((x) => [x.id, x.name])), old = data.meals; save.meals(old.map((x) => (done.has(x.id) ? { ...x, name: done.get(x.id) } : x))); toast(`Renamed ${l.length} meals`, () => save.meals(old)); } catch (e) { toast(e.offline ? 'You’re offline. Try again when you have a connection.' : e.message); } setNaming(false); };
   async function estimate() { setBusy(true); try { const r = await api('POST', 'coach/food', { text, image: photo }); setFound({ ...r, items: r.items.map((x) => ({ ...x, k: 1 })) }); } catch (e) { toast(e.offline ? 'You’re offline. You can type the numbers in instead.' : e.message); setWays(true); setMode('one'); } setBusy(false); }
-  const scaled = (x) => ({ ...x, cal: Math.round(x.cal * x.k), p: Math.round(x.p * x.k), c: Math.round(x.c * x.k), f: Math.round(x.f * x.k) });
+  const scaled = (x) => ({ ...x, cal: Math.round(x.cal * x.k), p: Math.round(x.p * x.k), c: Math.round(x.c * x.k), f: Math.round(x.f * x.k), ...(x.x ? { x: timesX(x.x, x.k) } : {}) });
   // Everything they could tap, as one list: what they usually have first, then the database.
   const [slots] = useState({}); const mine = (slots[m] ||= usuals(data, m)); // the order holds still while they're adding
   const fits = (r) => !q || q.split(/\s+/).every((w) => `${r.name} ${r.food?.brand || ''} ${r.meal ? r.meal.items.map((e) => e.name).join(' ') : ''}`.toLowerCase().includes(w)); const own = mine.filter(fits); const cut = q ? (more ? 30 : 6) : more ? 40 : 8;

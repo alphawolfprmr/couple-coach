@@ -265,6 +265,11 @@ test('food search finds the real product, measures it, and keeps the key on the 
   const r = (await a('POST', 'foods/search', { q: 'great value old fashioned oats' })).foods; assert.equal(r[0].name, 'Old Fashioned Oats'); assert.equal(r[0].brand, 'Great Value'); assert.equal(r.filter((x) => x.name === 'Old Fashioned Oats').length, 1, 'twins shown once'); const one = F.entryOf(r[0], 1, F.units(r[0])[0]); assert.deepEqual([one.cal, one.p, one.c, one.f, one.amt, one.name], [150, 5, 27, 2.5, '1/2 cup (40 g)', 'Great Value Old Fashioned Oats']); assert.equal(F.entryOf(r[0], 80, { k: 'g', l: 'grams', g: 1 }).cal, 300);
   const ban = (await a('POST', 'foods/search', { q: 'banana' })).foods; assert.equal(ban[0].name, 'Banana, raw'); assert.deepEqual(ban[0].sizes.map((x) => x.g), [126, 150]); assert.ok(!ban.some((x) => /Broken/.test(x.name)));
   assert.equal((await a('POST', 'foods/code', { code: '0078742371047' })).food.brand, 'Great Value'); assert.equal((await a('POST', 'foods/code', { code: '012345678905' })).food.name, 'Peanut Butter Creamy'); assert.equal((await a('POST', 'foods/code', { code: '099999999999' })).food, null);
+  { // old foods get their fiber and sugar looked up, but only when the food is exactly the same one
+    const per = { cal: 375, p: 12.5, c: 67.5, f: 6.3 }; const r = await a('POST', 'foods/fill', { items: [{ k: 'oats', name: 'x', code: '078742371047', per, u: 'g' }, { k: 'wrong', name: 'x', code: '078742371047', per: { ...per, cal: 500 }, u: 'g' }, { k: 'byname', name: 'Banana, raw', per: { cal: 97, p: 0.7, c: 23, f: 0.3 }, u: 'g' }] });
+    assert.equal(r.x.oats.fi, 10); assert.equal(r.x.byname.fi, 1.7); assert.equal(r.x.wrong, undefined); assert.equal(r.tried.length, 3);
+    await a('PUT', 'save/food/2026-12-01', { doc: { entries: [{ id: 'z', name: 'Soup', cal: 90, p: 2, c: 9, f: 3, x: { na: 700.04, zz: 9, fi: -2 } }], base: null } });
+  }
   assert.equal(F.fullCode('01234565'), '012345000065'); assert.equal(F.amount('1 1/2'), 1.5); assert.equal(F.amount('1/0'), 0); assert.equal(F.amount('abc'), 0);
   await a('PUT', `save/food/${day}`, { doc: { entries: [{ ...one, m: 'b' }], base: null } }); const e = (await a('GET', 'state')).food[day].entries[0]; assert.equal(e.f, 2.5); assert.equal(e.food.g, 40); assert.equal(e.food.per.cal, 375); assert.equal(e.amt, one.amt);
 });
@@ -398,4 +403,36 @@ test('an amount that was only written down can be changed', async () => {
   assert.deepEqual([r('7oz'), r('About 7 ounces cooked'), r('200 g'), r('1 lb'), r('½ × 7 oz'), r('2 large eggs'), r('1 1/2 cups cooked'), r('1½ cups'), r('12 fl oz'), r('1 medium (118 g)'), r('3 slices')], [[7, 'oz'], [7, 'oz'], [200, 'g'], [16, 'oz'], [3.5, 'oz'], [2, 'large eggs'], [1.5, 'cups cooked'], [1.5, 'cups'], [12, 'fl oz'], [1, 'medium'], [3, 'slices']]);
   assert.deepEqual([r(''), r('½ of it'), r('some'), r('1 cup rice, 4 oz chicken'), r('2 eggs and toast'), r('4-6 oz')], [null, null, null, null, null, null]);
   assert.equal(F.scaled(e('7 oz'), 0.5).amt, '3.5 oz'); assert.equal(F.scaled(e('1 egg', 70), 2).amt, '2 eggs'); assert.equal(F.scaled(e('1 large egg', 70), 3).amt, '3 large eggs'); assert.equal(F.scaled(e('2 eggs', 140), 1.5).amt, '3 eggs'); assert.equal(F.scaled(e('1 cup'), 1.5).amt, '1.5 cups'); assert.equal(F.scaled(e('2 large eggs'), 0.5).amt, '1 large egg');
+});
+
+test('fiber, sugar and sodium come along when a food lists them, and a missing number is never a zero', async () => {
+  const { fromUsda, fromOff, entryOf, usual, portionOf, scaled, ownFood, cleanOwn, asFood } = await import('../shared/foods.js'); const { dayExtras, xOf, missing, fillIn } = await import('../shared/extras.js'); const { USDA } = await import('./fake-foods.js');
+  const oats = fromUsda(USDA[0]); assert.deepEqual(oats.per.x, { fi: 10, su: 2.5, as: 0, sf: 1.3, na: 0 }); assert.equal(fromUsda(USDA[1]).per.x, undefined);
+  const jar = fromOff({ code: '1', product_name: 'Jam', nutriments: { 'energy-kcal_100g': 250, proteins_100g: 0, carbohydrates_100g: 60, fat_100g: 0, sugars_100g: 90, sodium_100g: '0.04' } }); assert.deepEqual(jar.per.x, { na: 40 }); // 90 g of sugar in 60 g of carbs is a typo, so it's left out
+  const u = usual(oats), e = entryOf(oats, 2, u.unit); assert.equal(e.x.fi, 8); assert.equal(xOf({ food: e.food }).fi, 8); assert.equal(scaled(e, 0.5).x.fi, 4); assert.equal(portionOf(asFood({ cal: 100, p: 1, c: 1, f: 1, x: { na: 200 } }).per, 50).x.na, 100);
+  const own = ownFood({ name: 'Bar', serving: '1 bar', size: '50', u: 'g', cal: '200', p: 10, c: 20, f: 8, fi: '5', su: '', na: '150' }); assert.deepEqual(own.per.x, { fi: 10, na: 300 }); assert.deepEqual(cleanOwn([own])[0].per.x, { fi: 10, na: 300 });
+  const day = { entries: [e, { name: 'Soup', cal: 100, p: 1, c: 1, f: 1 }], base: null }; const d = dayExtras(day), fi = d.rows.find((r) => r.k === 'fi'); assert.equal(d.all, 2); assert.equal(fi.n, 1); assert.equal(fi.v, 8); assert.equal(dayExtras({ entries: [day.entries[1]] }).rows.every((r) => r.n === 0), true);
+  const bare = { ...e, x: undefined, food: { ...e.food, per: { cal: oats.per.cal, p: oats.per.p, c: oats.per.c, f: oats.per.f } } }; const data = { food: { '2027-01-02': { entries: [bare, { name: 'Soup', cal: 1 }], base: null } }, myFoods: [], meals: [], favs: [] }; const [need] = missing(data, (x) => x.name); assert.equal(need.name, e.name);
+  const out = fillIn(data, { [need.k]: oats.per.x }, (x) => x.name); assert.equal(xOf(out.food['2027-01-02'].entries[0]).fi, 8); assert.equal(out.food['2027-01-02'].entries[0].cal, bare.cal); assert.equal(out.myFoods, undefined);
+});
+test('details are earned by 14 days of logging since joining, in a row or not, never by old days', async () => {
+  const { loggedDays, detailsEarned } = await import('../shared/unlock.js'); const ate = { entries: [{ name: 'Oats' }] }; const days = (from, n, gap = 1) => Object.fromEntries(Array.from({ length: n }, (_, i) => [new Date(Date.UTC(2027, 0, from + i * gap)).toISOString().slice(0, 10), ate]));
+  assert.equal(loggedDays('2027-01-20', days(1, 14), '2027-01-20'), 0); assert.equal(detailsEarned('2027-01-01', days(1, 13), '2027-01-20'), false); assert.equal(detailsEarned('2027-01-01', days(1, 14, 2), '2027-02-20'), true); // every other day is fine
+  assert.equal(loggedDays('2027-01-01', days(1, 14), '2027-01-03'), 3); assert.equal(loggedDays('2027-01-01', { '2027-01-02': { entries: [], base: { src: 'Garmin', cal: 900 } } }, '2027-01-03'), 0); assert.equal(loggedDays(undefined, days(1, 14), '2027-01-20'), 0);
+});
+test('a sore shoulder gets the gentlest stand-in, never another loaded press', async () => {
+  const { alternatives, LIBRARY } = await import('../shared/library.js'); const all = { limits: 'sore shoulder', equipment: ['dumbbells', 'bands', 'bench', 'barbell', 'gym', 'pullupbar', 'kettlebell'] };
+  for (const from of ['shoulder_press', 'band_press', 'pushup', 'knee_pushup', 'bench_press', 'barbell_bench', 'floor_press', 'lateral_raise']) { const l = alternatives({ lib: from }, all).map((x) => x.id); assert.equal(l[0], 'wall_pushup', from); assert.ok(!l.some((id) => ['knee_pushup', 'floor_press', 'bench_press', 'barbell_bench', 'pushup'].includes(id)), from); }
+  assert.ok(LIBRARY.length > 50); assert.equal(alternatives({ lib: 'goblet_squat' }, { limits: 'sore knee', equipment: ['dumbbells'] })[0].id, 'sit_to_stand');
+});
+
+test('Coach passes fiber, sugar and sodium along, and knows today’s', async () => {
+  const say = (v) => Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(v) }] } }] }); const sent = [];
+  const reply = async (u, o) => { if (!o.body) return Response.json({ models: [] }); const b = JSON.parse(o.body); sent.push(b); const props = Object.keys((b.generationConfig.responseFormat?.text?.schema || b.generationConfig.responseJsonSchema).properties); const one = { name: 'Chili', calories: 400, protein: 25, carbs: 40, fat: 14 };
+    return say(props.includes('plan') ? { reply: 'Logged it.', plan: null, targets: null, meal: null, remember: [], actions: { ate: [{ ...one, amount: '1 bowl', more: [11, 7, null, 4, 980] }] } } : props.includes('serving_amount') ? { readable: true, name: 'Bar', brand: '', serving: '1 bar', serving_amount: 50, serving_unit: 'g', calories: 200, protein: 10, carbs: 20, fat: 8, fiber: 5, sugar: null, sodium_mg: 150 } : { items: [{ ...one, fiber: 11, sugar: 90, sodium_mg: 980 }], note: '' }); };
+  const w = world({}, reply), a = w.phone(); await a('POST', 'start'); await setup(a, { name: 'Alex' });
+  const chat = await a('POST', 'coach/chat', { text: 'I had a bowl of chili' }); assert.deepEqual(chat.message?.do?.food?.[0]?.x ?? JSON.parse(JSON.stringify(chat).match(/"x":(\{[^}]*\})/)[1]), { fi: 11, su: 7, sf: 4, na: 980 });
+  assert.deepEqual((await a('POST', 'coach/food', { text: 'chili' })).items[0].x, { fi: 11, na: 980 }); const l = await a('POST', 'coach/label', { image: 'data:image/png;base64,AAAA' }); assert.equal(l.fi, 5); assert.equal(l.na, 150); assert.equal('su' in l, false);
+  await a('PUT', `save/food/${day}`, { doc: { entries: [{ id: '1', name: 'Chili', cal: 400, p: 25, c: 40, f: 14, x: { fi: 11, na: 980 } }, { id: '2', name: 'Roll', cal: 100, p: 3, c: 20, f: 1 }] } }); await a('POST', 'coach/chat', { text: 'how is my fiber?' }); assert.match(sent.at(-1).systemInstruction.parts[0].text, /fiber 11 g \(1 of 2 foods\)/);
+  const me = (await a('GET', 'state')).me; assert.match(me.joined, /^\d{4}-\d\d-\d\d$/); await a('PUT', 'save/me', { doc: { joined: '2020-01-01' } }); assert.equal((await a('GET', 'state')).me.joined, me.joined); // nobody can move their own start date
 });

@@ -4,7 +4,7 @@ import { ask, keyWorks, systemFor, SCHEMAS, CoachError } from './gemini.js';
 import { readPlanText, targetsOn } from '../shared/race.js';
 import { MEDALS } from '../shared/medals.js';
 import { FoodDown, foodSource } from './foods.js';
-import { cleanFood, cleanMeals, cleanOwn, mealSum, rank, unmet, bareCode, fullCode, homeFoods, homeMeals, mineFor } from '../shared/foods.js';
+import { cleanFood, cleanMeals, cleanOwn, mealSum, rank, unmet, bareCode, fullCode, homeFoods, homeMeals, mineFor, fullName } from '../shared/foods.js'; import { cleanX, samePer, sane, withX } from '../shared/extras.js';
 import { careNote, nothing, urgent } from '../shared/limits.js';
 import { DAYS, dayKey, cleanPlan, cleanDay, planFromModel, shapeTargets, suggestTargets, targetBlock, remaining, foodTotals, addDays, weekStart, iso, CAL_FLOOR, buildPlan } from '../shared/planner.js';
 import { BY_ID, fitName, avoidGroups, uid, dayMinutes, detail } from '../shared/library.js';
@@ -79,6 +79,7 @@ export function createHandler({ store, env = {}, json = respond }) {
       store.get('plan:' + me.id), store.list(`log:${me.id}:`, from), store.list(`over:${me.id}:`, weekStart(today)), store.list(`food:${me.id}:`, addDays(today, -400)),
       store.get('favs:' + me.id), store.get(`note:${me.id}`), partnerView(me, today), store.get('react:' + me.id), store.list(`weight:${me.id}:`, from), store.list(`move:${me.id}:`, from), store.get('seen:' + me.id)]); const after = await store.get('after:' + me.id), gar = await store.get('garmin:' + me.id), routines = await store.get('routines:' + me.id);
     const food = foods.find((x) => x.k === today)?.v;
+    if (!me.joined) { me.joined = today; await store.put('user:' + me.id, me); } // here before this was kept
     if (seen?.opened !== today) await store.put('seen:' + me.id, { ...seen, opened: today }); const { syncKey, ...mine } = me;
     const obj = (l) => Object.fromEntries(l.map(({ k, v }) => [k, v]));
     return { owner: (await store.get('house'))?.users?.[0] === me.id, me: { ...mine, hasSync: !!syncKey || !!gar, hasPhone: !!syncKey }, garmin: gar ? { at: gar.at || null, err: gar.err || null } : null, plan: withWeeks(plan, me), logs: obj(logs), over: obj(over), food: { ...Object.fromEntries(foods.filter(({ k }) => k >= addDays(today, -14)).map(({ k, v }) => [k, v])), [today]: food || { entries: [], base: null } }, foodDays: Object.fromEntries(foods.map(({ k, v }) => [k, foodTotals(v)]).filter(([, t]) => t.cal || t.p)), move: obj(moves), seen: seen?.at || null, weights: Object.fromEntries(weights.map(({ k, v }) => [k, v.lb])), favs: favs || [], routines: routines || [], note: note?.date === today ? note.text : null, after: after?.date === today ? after.text : null, partner, reacts: reacts || [], coach: await coachStatus(), foodKey: !!(await foodKey()), myFoods: (await store.get('foods:' + me.id)) || [], meals: (await store.get('meals:' + me.id)) || [] };
@@ -106,13 +107,13 @@ export function createHandler({ store, env = {}, json = respond }) {
       sets: Object.fromEntries(Object.entries(b.sets || {}).slice(0, 30).map(([k, w]) => [txt(k, 60), { name: txt(w.name, 60), sets: (w.sets || []).slice(0, 12).map((x) => ({ lb: Math.min(1500, Math.max(0, Number(x?.lb) || 0)), reps: num(x?.reps, 999), ok: !!x?.ok })) }])),
     }),
     food: async (me, d, b) => {
-      const it = (e) => ({ cal: num(e.cal, 20000), p: tenth(e.p), c: tenth(e.c), f: tenth(e.f) });
+      const it = (e) => withX({ cal: num(e.cal, 20000), p: tenth(e.p), c: tenth(e.c), f: tenth(e.f) }, e.x);
       const old = await store.get(`food:${me.id}:${d}`); const oldBase = old?.base; let base = b.base ? { ...it(b.base), src: txt(b.base.src, 40), at: num(b.base.at, 9e15) } : null;
       if (oldBase && oldBase.src !== 'Typed in' && oldBase.at > (base?.at || 0) && !b.clear) base = oldBase; // a phone sync that arrived meanwhile wins
       await store.put(`food:${me.id}:${d}`, { base, entries: (b.entries || []).slice(0, 60).map((e) => ({ id: txt(e.id, 12), name: txt(e.name, 80), ...it(e), ...(['b', 'l', 'd', 's'].includes(e.m) ? { m: e.m } : {}), ...(e.amt ? { amt: txt(e.amt, 60) } : {}), ...(cleanFood(e.food) ? { food: cleanFood(e.food) } : {}) })) });
     },
     weight: async (me, d, b) => { const lb = Math.round((Number(b?.lb) || 0) * 10) / 10; if (lb >= 50 && lb <= 900) await store.put(`weight:${me.id}:${d}`, { lb }); else await store.del(`weight:${me.id}:${d}`); },
-    favs: async (me, _, b) => store.put('favs:' + me.id, (Array.isArray(b) ? b : []).slice(0, 60).map((e) => ({ id: txt(e.id, 12), name: txt(e.name, 80), cal: num(e.cal, 20000), p: tenth(e.p), c: tenth(e.c), f: tenth(e.f), ...(e.amt ? { amt: txt(e.amt, 60) } : {}), ...(cleanFood(e.food) ? { food: cleanFood(e.food) } : {}) }))),
+    favs: async (me, _, b) => store.put('favs:' + me.id, (Array.isArray(b) ? b : []).slice(0, 60).map((e) => ({ id: txt(e.id, 12), name: txt(e.name, 80), cal: num(e.cal, 20000), p: tenth(e.p), c: tenth(e.c), f: tenth(e.f), ...(cleanX(e.x) ? { x: cleanX(e.x) } : {}), ...(e.amt ? { amt: txt(e.amt, 60) } : {}), ...(cleanFood(e.food) ? { food: cleanFood(e.food) } : {}) }))),
     meals: async (me, _, b) => store.put('meals:' + me.id, cleanMeals(b)),
     myfoods: async (me, _, b) => store.put('foods:' + me.id, cleanOwn(b)),
     routines: async (me, _, b) => { await store.put('routines:' + me.id, (Array.isArray(b) ? b : []).slice(0, 40).map((r) => ({ id: txt(r?.id, 12) || uid(), name: txt(r?.name, 60) || 'My routine', ex: cleanDay({ ex: r?.ex }).ex })).filter((r) => r.ex.length)); },
@@ -163,7 +164,7 @@ export function createHandler({ store, env = {}, json = respond }) {
   }
   const image = (b) => { const m = /^data:(image\/(?:jpeg|png|webp));base64,([\w+/=]+)$/.exec(b || ''); if (b && (!m || m[2].length > 2.5e6)) throw new Oops(400, 'That photo didn’t work. Try another one.'); return m ? [{ inlineData: { mimeType: m[1], data: m[2] } }] : []; };
   const says = (text, img) => [{ role: 'user', parts: [...image(img), { text }] }];
-  const meal = (m) => m && { name: txt(m.name, 80), cal: num(m.calories, 5000), p: num(m.protein, 500), c: num(m.carbs, 800), f: num(m.fat, 400) };
+  const moreOf = (m) => cleanX(Array.isArray(m.more) ? Object.fromEntries(['fi', 'su', 'as', 'sf', 'na'].map((k, i) => [k, m.more[i]])) : { fi: m.fiber, su: m.sugar, as: m.added_sugar, sf: m.saturated_fat, na: m.sodium_mg }); const meal = (m) => { if (!m) return m; const o = { cal: num(m.calories, 5000), p: num(m.protein, 500), c: num(m.carbs, 800), f: num(m.fat, 400) }; return { name: txt(m.name, 80), ...withX(o, sane(moreOf(m), o)) }; };
 
   // Gemini's reading of what they said, checked, with our own reading filling any gaps
   function factsFrom(g, text, today) {
@@ -255,7 +256,7 @@ export function createHandler({ store, env = {}, json = respond }) {
     async label(who, b, today) { // copy a nutrition label, word for word
       if (targetBlock(who.me)) throw new Oops(400, 'I’m keeping numbers out of this for you.'); if (!b.image) throw new Oops(400, 'Take a photo of the nutrition label first.');
       const r = await askCoach('label', { me: who.me, today }, says('Copy this nutrition label.', b.image)); const v = (x, hi) => Math.min(hi, Math.max(0, Math.round((Number(x) || 0) * 10) / 10)); if (!r.readable) throw new Oops(422, 'I couldn’t read that label. Try again closer up, with good light, or type it in.');
-      return { name: txt(r.name, 80), brand: txt(r.brand, 40), serving: txt(r.serving, 40), size: v(r.serving_amount, 2000), u: r.serving_unit === 'ml' ? 'ml' : 'g', cal: v(r.calories, 5000), p: v(r.protein, 500), c: v(r.carbs, 1000), f: v(r.fat, 500) };
+      return { name: txt(r.name, 80), brand: txt(r.brand, 40), serving: txt(r.serving, 40), size: v(r.serving_amount, 2000), u: r.serving_unit === 'ml' ? 'ml' : 'g', cal: v(r.calories, 5000), p: v(r.protein, 500), c: v(r.carbs, 1000), f: v(r.fat, 500), ...(moreOf(r) || {}) };
     },
     async after(who, b, today) { // what a coach texts right after a workout. Once per day
       const old = await store.get('after:' + who.me.id); if (old?.date === today) return { note: old.text }; const log = await store.get(`log:${who.me.id}:${today}`); if (!log?.finished) throw new Oops(400, 'Finish a workout first.');
@@ -361,7 +362,7 @@ export function createHandler({ store, env = {}, json = respond }) {
         const h = await store.get('house');
         if (h?.users.length) throw new Oops(409, 'This coach already belongs to someone. Ask them for an invite link.');
         if (h) await store.put('house', { users: [id] }); else if (!(await store.add('house', { users: [id] }))) throw new Oops(409, 'This coach already belongs to someone. Ask them for an invite link.');
-        await store.put('user:' + id, { id, sharing: true, onboarded: false, targets: null });
+        await store.put('user:' + id, { id, sharing: true, onboarded: false, targets: null, joined: iso(new Date()) });
         return json({ ok: true }, 200, await signIn(id, S.random(), secure));
       }
       if (path === 'join' && M === 'POST') {
@@ -372,7 +373,7 @@ export function createHandler({ store, env = {}, json = respond }) {
         if (who) throw new Oops(409, 'You’re already signed in on this phone. Send this link to your partner instead.');
         if (!(await store.del(k))) throw new Oops(410, 'This invite was already used.');
         const id = uid() + uid(); await store.put('house', { users: [...h.users, id] });
-        await store.put('user:' + id, { id, sharing: true, onboarded: false, targets: null });
+        await store.put('user:' + id, { id, sharing: true, onboarded: false, targets: null, joined: iso(new Date()) });
         return json({ ok: true }, 200, await signIn(id, S.random(), secure));
       }
       if (path === 'use-code' && M === 'POST') {
@@ -410,6 +411,11 @@ export function createHandler({ store, env = {}, json = respond }) {
         await (path.endsWith('code') ? limit('codes:' + me.id, 500, 60) : limit('foods:' + me.id, 240, 60)); const q = txt(path.endsWith('code') ? String(body.code || '').replace(/\D/g, '') : body.q, 80); if (q.length < 2) return json({ foods: [] }); const key = await foodKey(); const shelf = await kitchen(me), home = path.endsWith('code') ? [] : mineFor(shelf, q).slice(0, 8);
         try { const s = foodSource(env, key); if (path.endsWith('code')) return json({ food: q.length >= 8 && q.length <= 14 ? shelf.find((x) => x.code && x.code === bareCode(fullCode(q))) || (await s.code(q)) : null }); const near = key ? await s.search(q) : { foods: [], weak: true }; if (key && !body.wide) return json({ ...near, home, key: true }); let far = [], err = null; try { far = await s.wide(q, unmet(near.foods, q)); } catch (e) { if (!(e instanceof FoodDown) || !near.foods.length) throw e; err = e.why; } return json({ foods: rank([...near.foods, ...far], q), home, weak: false, wide: !err, key: !!key }); } catch (e) { if (!(e instanceof FoodDown)) throw e; if (home.length) return json({ foods: [], home, weak: false, wide: false, key: !!key }); throw new Oops(503, e.why === 'key' ? 'The food search key stopped working. Add it again from the Food page.' : e.why === 'busy' ? 'The food database is busy. Give it a minute, or let Coach estimate it.' : 'The food database isn’t answering right now. You can still let Coach estimate it.'); }
       }
+      if (path === 'foods/fill' && M === 'POST') { // fiber, sugar and so on, for foods saved before those were kept. Only an exact match counts
+        await limit('fill:' + me.id, 40, 60); const key = await foodKey(), src = foodSource(env, key); const l = (Array.isArray(body.items) ? body.items : []).slice(0, 8).map((i) => ({ k: txt(i?.k, 140), name: txt(i?.name, 80), code: bareCode(i?.code).slice(0, 14), u: i?.u, per: cleanFood({ per: i?.per })?.per })).filter((i) => i.k && i.per); const x = {}, tried = [];
+        await Promise.all(l.map(async (i) => { try { const list = i.code ? [await src.code(i.code)] : key ? (await src.search(i.name)).foods.filter((f) => fullName(f).toLowerCase() === i.name.toLowerCase()) : []; const hit = list.find((f) => f?.per.x && (f.u === 'ml') === (i.u === 'ml') && samePer(f.per, i.per, i.code ? 0.08 : 0.03)); if (hit) x[i.k] = hit.per.x; tried.push(i.k); } catch { /* the database is busy or away: it can be asked again */ } }));
+        return json({ x, tried });
+      }
       if (path === 'foods/history' && M === 'POST') { // daily totals from another diary. Never over something already logged here
         await limit('history:' + me.id, 60, 60); const lo = addDays(today, -1100), days = Object.entries(body.days || {}).filter(([d, v]) => DATE.test(d) && d >= lo && d < today && Array.isArray(v) && v[0] > 0).slice(0, 400); if (!days.length) return json({ ok: true, saved: 0 });
         const had = Object.fromEntries((await store.list(`food:${me.id}:`, days.map(([d]) => d).sort()[0])).map(({ k, v }) => [k, v])); const put = days.filter(([d]) => { const o = had[d]; return !o || (!o.entries?.length && (!o.base || o.base.src === 'Garmin')); }).map(([d, v]) => [`food:${me.id}:${d}`, { entries: [], base: { cal: num(v[0], 20000), p: num(v[1], 2000), c: num(v[2], 2000), f: num(v[3], 2000), src: 'MyFitnessPal', at: Date.now() } }]); await store.putMany(put); return json({ ok: true, saved: put.length });
@@ -426,7 +432,7 @@ export function createHandler({ store, env = {}, json = respond }) {
       if (path === 'sign-out' && M === 'POST') { await store.del('sess:' + who.sid); return json({ ok: true }, 200, { 'set-cookie': 'coach=; Path=/; HttpOnly; Max-Age=0' }); }
       if (path === 'reset' && M === 'POST') {
         await wipe(me);
-        if (!body.leave) { await store.put('user:' + me.id, { id: me.id, sharing: true, onboarded: false, targets: null }); return json({ ok: true }); }
+        if (!body.leave) { await store.put('user:' + me.id, { id: me.id, sharing: true, onboarded: false, targets: null, joined: me.joined || iso(new Date()) }); return json({ ok: true }); }
         for (const p of ['sess', 'rec', 'link']) for (const { k, v } of await store.list(p + ':')) if (v.uid === me.id) await store.del(`${p}:${k}`);
         for (const { k, v } of await store.list('invite:')) if (v.from === me.id) await store.del('invite:' + k);
         for (const r of ['coach', 'react', 'link']) await store.del(`rate:${r}:${me.id}`);

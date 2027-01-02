@@ -125,7 +125,7 @@ export function avoidGroups(limits = '') {
   const s = new Set(); if (!limits) return s; const f = flags(limits), t = f.t; const add = (...v) => v.forEach((x) => s.add(x));
   if (/knee/.test(t)) add('lunge', 'leg_press', 'back_squat', 'goblet_squat', 'bodyweight_squat', 'run', 'intervals');
   if (/\bback\b|spine|\bdisc\b|sciatic|scoliosis/.test(t)) add('hinge', 'back_squat', 'barbell_row', 'rowing_machine', 'triceps_extension', 'floor_w');
-  if (/shoulder|rotator/.test(t)) add('press', 'pull_up', 'triceps_extension', 'bench_press', 'pushup', 'floor_w');
+  if (/shoulder|rotator/.test(t)) add('press', 'pull_up', 'lat_pulldown', 'triceps_extension', 'bench_press', 'barbell_bench', 'floor_press', 'pushup', 'knee_pushup', 'side_plank', 'floor_w'); // what's left for pushing is a wall or a counter
   if (/wrist|carpal/.test(t)) add('push', 'bird_dog', 'cat_cow');
   if (/\bhips?\b/.test(t)) add('lunge', 'kettlebell_swing', 'barbell_deadlift', 'hip_flexor_stretch', 'run');
   if (/elbow/.test(t)) add('arms', 'press', 'pushup', 'knee_pushup', 'pull_up');
@@ -147,8 +147,9 @@ export function alternatives(ex, me = {}) {
   const related = { squat: ['lunge', 'glutes'], lunge: ['squat', 'glutes'], hinge: ['glutes'], glutes: ['hinge'], press: ['push'], push: ['press'], arms: ['pull'], calves: ['squat'], warmup: ['walk'], run: ['walk'], walk: ['warmup'], pull: ['arms'] };
   const ok = (x) => x.id !== cur.id && has(x, me.equipment) && !blocked(x, avoid);
   const near = (a, b) => Math.abs(a.lv - cur.lv) - Math.abs(b.lv - cur.lv);
-  const same = LIBRARY.filter((x) => x.g === cur.g && ok(x)).sort(near);
-  const more = LIBRARY.filter((x) => (related[cur.g] || []).includes(x.g) && ok(x)).sort(near);
+  const easy = blocked(cur, avoid) ? (a, b) => a.lv - b.lv : near; // standing in for a move that hurts: the gentlest one first, not the most similar
+  const same = LIBRARY.filter((x) => x.g === cur.g && ok(x)).sort(easy);
+  const more = LIBRARY.filter((x) => (related[cur.g] || []).includes(x.g) && ok(x)).sort(easy);
   return [...same, ...more].slice(0, 5);
 }
 export function stepLevel(ex, me, dir) {
