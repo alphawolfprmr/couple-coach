@@ -416,9 +416,12 @@ test('fiber, sugar and sodium come along when a food lists them, and a missing n
   const out = fillIn(data, { [need.k]: oats.per.x }, (x) => x.name); assert.equal(xOf(out.food['2027-01-02'].entries[0]).fi, 8); assert.equal(out.food['2027-01-02'].entries[0].cal, bare.cal); assert.equal(out.myFoods, undefined);
 });
 test('details are earned by 14 days of logging since joining, in a row or not, never by old days', async () => {
-  const { loggedDays, detailsEarned } = await import('../shared/unlock.js'); const ate = { entries: [{ name: 'Oats' }] }; const days = (from, n, gap = 1) => Object.fromEntries(Array.from({ length: n }, (_, i) => [new Date(Date.UTC(2027, 0, from + i * gap)).toISOString().slice(0, 10), ate]));
+  const { loggedDays, detailsEarned } = await import('../shared/unlock.js'); const ate = { live: true, entries: [{ name: 'Oats' }] }; const days = (from, n, gap = 1) => Object.fromEntries(Array.from({ length: n }, (_, i) => [new Date(Date.UTC(2027, 0, from + i * gap)).toISOString().slice(0, 10), ate]));
   assert.equal(loggedDays('2027-01-20', days(1, 14), '2027-01-20'), 0); assert.equal(detailsEarned('2027-01-01', days(1, 13), '2027-01-20'), false); assert.equal(detailsEarned('2027-01-01', days(1, 14, 2), '2027-02-20'), true); // every other day is fine
   assert.equal(loggedDays('2027-01-01', days(1, 14), '2027-01-03'), 3); assert.equal(loggedDays('2027-01-01', { '2027-01-02': { entries: [], base: { src: 'Garmin', cal: 900 } } }, '2027-01-03'), 0); assert.equal(loggedDays(undefined, days(1, 14), '2027-01-20'), 0);
+  assert.equal(loggedDays('2027-01-01', { '2027-01-02': { entries: [{ name: 'Filled in later' }] } }, '2027-01-20'), 0);
+  const { a } = await couple(); const e = { entries: [{ id: '1', name: 'Oats', cal: 300, p: 10, c: 54, f: 5 }], base: null }; const ny = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date()); for (const back of [0, 1, 2, 9]) await a('PUT', `save/food/${addDays(ny, -back)}`, { doc: { ...e, live: true } }); const f = (await a('GET', 'state')).food;
+  assert.deepEqual([0, 1, 2, 9].map((n) => !!f[addDays(ny, -n)].live), [true, true, false, false]); // the phone can't say so itself
 });
 test('a sore shoulder gets the gentlest stand-in, never another loaded press', async () => {
   const { alternatives, LIBRARY } = await import('../shared/library.js'); const all = { limits: 'sore shoulder', equipment: ['dumbbells', 'bands', 'bench', 'barbell', 'gym', 'pullupbar', 'kettlebell'] };
